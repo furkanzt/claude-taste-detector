@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 — 2026-10-16
+
+Re-verified against a clean reinstall of impeccable (`npx impeccable install --user`, engine
+v0.1.15). The previously downloaded global copy was removed first; the fresh install is
+byte-identical in `~/.claude/skills/impeccable`, and the 22 hook tests pass against it. No hook or
+skill changes.
+
 ## 1.1.0 — 2026-09-22
 
 Restructured so the family actually fires. In the four days after 1.0.0, three real nudges led
