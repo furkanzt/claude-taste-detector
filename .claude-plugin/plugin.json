@@ -1,6 +1,6 @@
 {
   "name": "taste-detector",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Emil Kowalski's motion-and-feel rules for UI and games, routed through one skill (agents-with-taste) and wired to impeccable: a SessionStart pointer in UI repos, a finding-aware nudge on the first UI edit, a reminder with an install offer while impeccable is missing, and one-question setup of impeccable's own auto-check where it isn't wired.",
   "author": {
     "name": "M. Furkan Özateş",

@@ -1,0 +1,30 @@
+{
+  "description": "taste-detector for Codex: SessionStart, a one-line pointer to agents-with-taste in repos with UI code and in empty folders (silent in backend-only repos and where the taste gate is declined), with the impeccable reminder while impeccable is missing; PostToolUse[apply_patch], once per session: a finding-aware nudge on the first web UI file the patch edits, and a Swift nudge on the first .swift file. Both run through hooks/codex_adapter.py. Codex has no per-edit detector and no setup question here: impeccable's installer registers its own Codex hooks for every project.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/codex_adapter.py\" session-pointer.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/codex_adapter.py\" taste-nudge.sh",
+            "timeout": 20,
+            "statusMessage": "Checking design-taste relevance"
+          }
+        ]
+      }
+    ]
+  }
+}

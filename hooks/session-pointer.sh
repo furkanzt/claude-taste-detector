@@ -11,9 +11,10 @@
 # with it, so the pointer prints a fixed jq-missing answer instead.
 #
 # The reminder is skipped (the pointer stays) after a compact, which re-runs SessionStart inside
-# the same session, and under Codex: until taste-detector ships Codex files, Codex runs these
-# Claude hooks (PLUGIN_ROOT set, no CLAUDE_PROJECT_DIR), and its impeccable lives in a folder this
-# check does not read, so the reminder could never clear there.
+# the same session. Codex has its own adapter (hooks/codex_adapter.py), which sets
+# TASTE_DETECTOR_HOST=codex. With no host set, PLUGIN_ROOT set and no CLAUDE_PROJECT_DIR, these
+# scripts run as Codex's fallback to the Claude hooks (a manifest with an invalid hooks path), and
+# there the reminder is skipped: Codex's impeccable lives in a folder this check does not read.
 set -uo pipefail
 
 INPUT="$(cat)"
@@ -23,12 +24,13 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 . "$(dirname "$0")/impeccable-plugin.sh"
 REMIND=1
 if printf '%s' "$INPUT" | grep -q '"source"[[:space:]]*:[[:space:]]*"compact"'; then REMIND=0; fi
-if [ -n "${PLUGIN_ROOT:-}" ] && [ -z "${CLAUDE_PROJECT_DIR:-}" ] && [ "${TASTE_DETECTOR_HOST:-}" != agy ]; then REMIND=0; fi
+if [ -n "${PLUGIN_ROOT:-}" ] && [ -z "${CLAUDE_PROJECT_DIR:-}" ] && [ -z "${TASTE_DETECTOR_HOST:-}" ]; then REMIND=0; fi
 
-# Antigravity (hooks/agy_adapter.py sets TASTE_DETECTOR_HOST=agy) has no Skill tool: a skill is
-# loaded by reading its SKILL.md, so the line names the file. Claude Code's wording is unchanged.
+# Antigravity (hooks/agy_adapter.py) and Codex (hooks/codex_adapter.py) set TASTE_DETECTOR_HOST and
+# have no Skill tool: a skill is loaded by reading its SKILL.md, so the line names the file.
+# Claude Code's wording is unchanged.
 LOAD="load the taste-detector:agents-with-taste skill"
-if [ "${TASTE_DETECTOR_HOST:-}" = agy ]; then
+if [ -n "${TASTE_DETECTOR_HOST:-}" ]; then
   LOAD="$LOAD by reading $ROOT/skills/agents-with-taste/SKILL.md"
 fi
 
@@ -66,13 +68,19 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-if [ "${TASTE_DETECTOR_HOST:-}" = agy ]; then
-  COPIES=("$HOME/.gemini/config/skills/impeccable")
-  AGENT="the agent"; ASK="in plain chat"
-else
-  COPIES=("$P/.claude/skills/impeccable" "$HOME/.claude/skills/impeccable")
-  AGENT="Claude"; ASK="with the question tool"
-fi
+# Each tool counts only its own copy: Antigravity its ~/.gemini copy, Codex the project's and ~/.agents
+# copies, Claude Code its project and global copies (and impeccable's Claude Code plugin, below).
+case "${TASTE_DETECTOR_HOST:-}" in
+  agy) COPIES=("$HOME/.gemini/config/skills/impeccable") ;;
+  codex) COPIES=("$P/.agents/skills/impeccable" "$HOME/.agents/skills/impeccable") ;;
+  *) COPIES=("$P/.claude/skills/impeccable" "$HOME/.claude/skills/impeccable") ;;
+esac
+if [ -n "${TASTE_DETECTOR_HOST:-}" ]; then AGENT="the agent"; ASK="in plain chat"
+else AGENT="Claude"; ASK="with the question tool"; fi
+# Codex's model put the open-ended "once this session" off (live check 2026-11-30: it answered a
+# bare "hi" without asking), so Codex is told when. Claude Code and Antigravity keep their wording.
+if [ "${TASTE_DETECTOR_HOST:-}" = codex ]; then WHEN="in your first reply this session, before anything else"
+else WHEN="once this session"; fi
 pointer_only() {
   jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":$msg}}'
   exit 0
@@ -81,12 +89,12 @@ pointer_only() {
 for copy in "${COPIES[@]}"; do
   [ -f "$copy/SKILL.md" ] && pointer_only
 done
-if [ "${TASTE_DETECTOR_HOST:-}" != agy ] && [ -n "$(impeccable_plugin_dir)" ]; then pointer_only; fi
+if [ -z "${TASTE_DETECTOR_HOST:-}" ] && [ -n "$(impeccable_plugin_dir)" ]; then pointer_only; fi
 
 # impeccable's detector reads web files only, so a Swift-only repo is not told "design checks are off".
 if [ "$KIND" = swift ]; then WHY="and taste-detector needs it."; NEED="taste-detector needs it"
 else WHY="so design checks are off."; NEED="taste-detector needs it for design checks"; fi
 USER_LINE="taste-detector: impeccable isn't installed, $WHY Install it with npx impeccable install --user (needs Node.js), or ask $AGENT to install it."
-OFFER="[taste-detector] impeccable is not installed on this machine, and $NEED. Ask the user once this session, $ASK: \"impeccable is missing, and $NEED. Install it now? I'll run npx impeccable install --user -y from your home folder (needs Node.js; it takes 2-3 minutes and installs impeccable for every AI coding tool it finds on this machine).\" Options: Yes (Recommended) / Not now. On yes, run cd ~ && npx impeccable install --user -y with a timeout of at least 5 minutes (from the home folder, because with Gemini CLI or Antigravity on the machine the installer also writes a .gemini/settings.json into the folder it runs from), report the result in one line, and say its checks start from the next session; if it fails because Node.js is missing, say so and point to https://nodejs.org. On \"Not now\", don't ask again this session. Meanwhile keep applying taste-detector:agents-with-taste to motion work."
+OFFER="[taste-detector] impeccable is not installed on this machine, and $NEED. Ask the user $WHEN, $ASK: \"impeccable is missing, and $NEED. Install it now? I'll run npx impeccable install --user -y from your home folder (needs Node.js; it takes 2-3 minutes and installs impeccable for every AI coding tool it finds on this machine).\" Options: Yes (Recommended) / Not now. On yes, run cd ~ && npx impeccable install --user -y with a timeout of at least 5 minutes (from the home folder, because with Gemini CLI or Antigravity on the machine the installer also writes a .gemini/settings.json into the folder it runs from), report the result in one line, and say its checks start from the next session; if it fails because Node.js is missing, say so and point to https://nodejs.org. On \"Not now\", don't ask again this session. Meanwhile keep applying taste-detector:agents-with-taste to motion work."
 jq -n --arg user "$USER_LINE" --arg msg "$OFFER"$'\n\n'"$MSG" \
   '{"systemMessage":$user,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":$msg}}'

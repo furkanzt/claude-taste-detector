@@ -44,12 +44,14 @@ impeccable's on the menu.
   Every guide stays typeable as `/taste-detector:<guide>`.
 - **`hooks/session-pointer.sh`** (SessionStart) — the pointer line above. Silent in backend-only
   repos and wherever the gate says `declined`. While impeccable's skill is missing for this tool
-  (Claude Code: the project's or `~/.claude/skills` copy, or impeccable's Claude Code plugin; a
-  Codex copy doesn't count), the same places also get a reminder, every new session until it is
+  (Claude Code: the project's or `~/.claude/skills` copy, or impeccable's Claude Code plugin;
+  Codex: the project's or `~/.agents/skills` copy; a copy for another tool doesn't count), the
+  same places also get a reminder, every new session until it is
   installed (not again after a compact): a line shown straight to the user, and an instruction for
   the agent to offer the install once per session (`cd ~ && npx impeccable install --user -y`).
   Without `jq` it says that instead.
-- **`hooks/taste-nudge.sh`** (PostToolUse on Edit/Write, once per session) — runs impeccable's
+- **`hooks/taste-nudge.sh`** (PostToolUse on Edit/Write, in Codex on `apply_patch`; once per
+  session) — runs impeccable's
   detector on the first UI file edited (project-local copy → Claude Code's global copy →
   impeccable's Claude Code plugin → the Codex copy in `~/.agents/skills` → PATH) and names the guide
   that fits the finding. The first `.swift` edit gets its own nudge, with its
@@ -65,6 +67,9 @@ impeccable's on the menu.
   since a second registration would run impeccable twice, and only re-checks the files it was given.
 - **`.antigravity-plugin/plugin.json`, `hooks.json` (repo root), `hooks/agy_adapter.py`** — the
   same plugin for Google Antigravity; see [In Antigravity](#in-antigravity-agy).
+- **`.codex-plugin/plugin.json`, `hooks/codex-hooks.json`, `hooks/codex_adapter.py`** — the same
+  plugin for Codex; see [In Codex](#in-codex). All 13 vendored guides also carry an
+  `agents/openai.yaml` for Codex (see *Maintaining*).
 
 ## The per-project gate
 
@@ -84,7 +89,8 @@ question is skipped too: the session-start reminder offers the install instead.
 
 taste-detector needs two things on your machine: **this plugin** and **impeccable**. Emil
 Kowalski's guides are already inside the plugin; there is nothing else to download. The hooks need
-`bash` and `jq` (Antigravity also needs `python3`); without `jq`, the session start says so.
+`bash` and `jq` (Antigravity and Codex also need `python3`); without `jq`, the session start says
+so.
 
 Without impeccable the plugin still applies Emil's motion rules, but design checks are off, and
 every session in a UI project starts with a reminder until impeccable is installed.
@@ -129,7 +135,40 @@ agy plugin install ./claude-taste-detector
 Use `agy plugin install`, not `agy plugin import`: `import` copies the Claude Code version of the
 plugin and converts its Claude Code hooks, which skips the Antigravity adapter (seen with 1.1.1).
 
-**Codex:** coming in 1.3.0.
+**Codex**
+
+```
+codex plugin marketplace add furkanzt/claude-taste-detector
+codex plugin add taste-detector@taste-detector
+```
+
+Both were run with Codex 0.172 from a local checkout (`codex plugin marketplace add <path>`); the
+`owner/repo` form above is read from Codex's source and not yet run. OpenAI's docs only describe
+the marketplace step (the desktop app has its own plugin screen). Then approve the plugin's hooks:
+open `/hooks` in the CLI, or Settings > Hooks in the desktop app. Codex skips a plugin's hooks
+until you trust them, and asks again after every plugin update, because its approval covers every
+file in the plugin. Codex's hooks need `python3` (they run through `hooks/codex_adapter.py`).
+
+#### In Codex
+
+- **What runs.** At session start in a UI repo or an empty folder, the pointer to
+  `taste-detector:agents-with-taste` (and the impeccable reminder, until impeccable's skill is at
+  `<project>/.agents/skills/impeccable` or `~/.agents/skills/impeccable`; not repeated after a
+  compact). Codex runs the session start when your first message starts the first turn, so the
+  reminder line (`↳ Hook · taste-detector: …` in the CLI) shows right after that message, and the
+  agent is told to ask about the install in its first reply. After the first UI edit of a session,
+  the nudge to load the skill; a Swift edit gets the Swift nudge. The project is the git root of the
+  session's folder.
+- **What does not run.** No per-edit detector (impeccable's installer registers its own Codex hooks
+  for every project), no one-question setup, no `wire-impeccable.sh`.
+- **Limits.** Only the `apply_patch` tool call is seen: a patch applied through the shell tool and
+  files written by shell commands fire no hook. Plugins with hooks cannot go in OpenAI's public
+  plugin directory. Checked live in the Codex CLI 0.172; the desktop app is not yet checked.
+- **The 13 guides.** Each of Emil's 13 vendored guides carries an `agents/openai.yaml` with
+  `allow_implicit_invocation: false`, so Codex never starts one on its own: the router skill reads
+  the ten by path, and the user picks the three extras from the `$` list (typing `$taste-detector`
+  lists them as `review-animations (taste-detector)` and so on). Checked live: Codex's model sees only
+  `agents-with-taste`.
 
 ### 3. Check that it works
 
@@ -232,18 +271,24 @@ never merge it into this plugin or edit its files.
 line, `disable-model-invocation: true`, so they stay off Claude's skill menu (about 1.6k tokens a
 session) and are reached through the router. When re-vendoring a newer commit of Emil's skills,
 re-apply that line to the same 10 and re-diff by hand — the pinned commit makes each update a
-deliberate, reviewed pull. The GitHub archive for a pinned commit extracts to `skills-<sha>`, not
-`skill-<sha>`; glob for it.
+deliberate, reviewed pull. A second local change: all 13 vendored folders (the 10 above and the
+three slash-only extras, which Emil marked user-only) carry an `agents/openai.yaml`
+(`policy: allow_implicit_invocation: false`), which keeps them off Codex's implicit skill menu;
+Codex ignores `disable-model-invocation`. Keep both when re-vendoring. The GitHub archive for a
+pinned commit extracts to `skills-<sha>`, not `skill-<sha>`; glob for it.
 
-**Releasing.** Bump `version` in `.claude-plugin/plugin.json`, add a `CHANGELOG.md` entry, commit,
+**Releasing.** Bump `version` in all three manifests (`.claude-plugin/`, `.antigravity-plugin/`,
+`.codex-plugin/`; a test checks they match), add a `CHANGELOG.md` entry, commit,
 push. Everyone with the marketplace added picks it up on their next Claude Code startup.
 
 **Tests.** `tests/hooks.test.sh` pipe-tests all three hook scripts against throwaway fixtures and
 fake home folders with a fake impeccable, so it never depends on, or touches, this machine's install.
 `python3 tests/test_agy_adapter.py` (stdlib only) tests the Antigravity side: the manifests, the
 root `hooks.json`, the adapter, the queue and the detector step, with a temporary `HOME` and a fake
-impeccable, never agy, a model, `~/.claude` or `~/.gemini`.
-`tests/eval/run.sh <label> <installed|repo> [model …]` is the routing eval. It runs the prompts in
+impeccable, never agy, a model, `~/.claude` or `~/.gemini`. `python3 tests/test_codex_adapter.py`
+does the same for Codex: the manifest and its hooks file, the adapter (apply_patch parsing, the
+reminder, the nudges), the 13 `agents/openai.yaml` files and the docs.
+`EVAL_PROJECT=<path> tests/eval/run.sh <label> <installed|repo> [model …]` is the routing eval (`EVAL_PROJECT`: the UI project its prompts were written for, which is copied, never changed). It runs the prompts in
 `tests/eval/prompts.tsv` headlessly against throwaway copies of a UI project, then scores whether
 Claude reached `agents-with-taste`, the right guide, and impeccable, and whether it stayed quiet on
 the negative controls. `repo` loads this working tree in place of the installed plugin, so a change
@@ -267,4 +312,4 @@ and the `hooks/` and `tests/` directories. It does not cover the vendored
 find-animation-opportunities,improve-animations,mobile-native,pick-ui-library,prototype,
 review-animations,write-swift}/` directories, which are Emil Kowalski's own work — also MIT, under
 his own copyright; see `EMIL-KOWALSKI-LICENSE`. They are vendored unmodified except for the one
-frontmatter line described under *Maintaining*.
+frontmatter line and the added `agents/openai.yaml` described under *Maintaining*.

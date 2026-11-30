@@ -52,13 +52,12 @@ GATE="$PROJECT/.agents-with-taste/state.local.json"
 [ -f "$GATE" ] && STATUS="$(jq -r '.status // empty' "$GATE" 2>/dev/null || true)"
 [ "$STATUS" = "declined" ] && exit 0
 
-# Antigravity: hooks/agy_adapter.py sets TASTE_DETECTOR_HOST=agy and passes the impeccable it
-# resolved in TASTE_DETECTOR_IMPECCABLE (empty = not installed), since agy's global copy lives
-# under ~/.gemini. Claude Code sets neither, so its lookup below is unchanged.
-AGY=0
-[ "${TASTE_DETECTOR_HOST:-}" = agy ] && AGY=1
+# Antigravity (hooks/agy_adapter.py) and Codex (hooks/codex_adapter.py) set TASTE_DETECTOR_HOST and
+# pass the impeccable they resolved in TASTE_DETECTOR_IMPECCABLE (empty = not installed): Antigravity's
+# global copy lives under ~/.gemini, Codex's under ~/.agents. Claude Code sets neither, so its lookup below is unchanged.
+HOST="${TASTE_DETECTOR_HOST:-}"
 SKILL="taste-detector:agents-with-taste"
-[ "$AGY" = 1 ] && SKILL="$SKILL (load it by reading $ROOT/skills/agents-with-taste/SKILL.md)"
+[ -n "$HOST" ] && SKILL="$SKILL (load it by reading $ROOT/skills/agents-with-taste/SKILL.md)"
 
 # Swift: impeccable's detector reads web files, not Swift (on a .swift file it always answers []), and
 # the first-edit setup wires that same web detector, so neither runs here. No guide is written for
@@ -122,9 +121,9 @@ MOTION_IDS="$(echo "$FINDINGS" | jq -r --arg re "$MOTION_RE" '[.[] | select(.ant
 ALL_IDS="$(echo "$FINDINGS" | jq -r '[.[] | .antipattern] | unique | join(", ")' 2>/dev/null || true)"
 NAME="$(basename "$FILE")"
 
-# The setup branch wires impeccable's Claude Code hooks into .claude/ - never from Antigravity,
-# where it would wire the wrong tool and write Claude files into the project.
-if [ "$AGY" = 0 ] && [ "$WIRED" = 0 ] && [ "$CAN_WIRE" = 1 ] && [ -z "$STATUS" ]; then
+# The setup branch wires impeccable's Claude Code hooks into .claude/ - never from Antigravity or
+# Codex, where it would wire the wrong tool and write Claude files into the project.
+if [ -z "$HOST" ] && [ "$WIRED" = 0 ] && [ "$CAN_WIRE" = 1 ] && [ -z "$STATUS" ]; then
   if [ -n "$ALL_IDS" ]; then SCAN=" impeccable's scan of $NAME found: $ALL_IDS."
   else SCAN=" impeccable's scan of $NAME came back clean."
   fi

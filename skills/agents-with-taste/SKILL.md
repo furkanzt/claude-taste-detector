@@ -41,7 +41,9 @@ Emil Kowalski's motion and feel rules, shipped as ten guides beside this skill. 
 
 impeccable owns layout, colour, type, UX, and accessibility, and picks which moments earn motion (step 2 loads it for open-ended requests). Run step 3 on each moment it picks. One review per concern: impeccable critiques the design, the guides settle the motion.
 
-Current impeccable installs register its auto-check for every project, so there is nothing to wire. For an install that didn't, the first-edit nudge sends you to [reference/first-ui-edit.md](reference/first-ui-edit.md) to wire it for the project, in Claude Code only. In Antigravity, skip it: that setup writes Claude Code's hooks into `.claude/`, and the plugin runs impeccable's detector after each UI edit there itself.
+Current impeccable installs register its auto-check for every project, so there is nothing to wire. For an install that didn't, the first-edit nudge sends you to [reference/first-ui-edit.md](reference/first-ui-edit.md) to wire it for the project, in Claude Code only. In Antigravity and Codex, skip it: that setup writes Claude Code's hooks into `.claude/`. Antigravity's plugin runs impeccable's detector after each UI edit itself, and in Codex impeccable's own installer registers its checks for every project.
+
+In Codex, if this session started in a UI repo or an empty folder and no `[taste-detector]` line arrived, tell the user once that taste-detector's hooks are waiting for approval: open `/hooks` (CLI) or Settings > Hooks (desktop app) and trust them. Codex asks again after every plugin update. A backend-only or declined project gets no line by design, so say nothing there.
 
 ## Games
 
@@ -54,3 +56,5 @@ Offer these by name when they fit; only the user can start them:
 - `/taste-detector:review-animations` — strict critique of existing motion
 - `/taste-detector:pick-ui-library` — Emil's curated library picks
 - `/taste-detector:prototype` — several live variants behind a picker
+
+In Codex, the user types `$taste-detector:review-animations`, `$taste-detector:pick-ui-library` or `$taste-detector:prototype` (or picks it from `/skills`) instead of the slash form.

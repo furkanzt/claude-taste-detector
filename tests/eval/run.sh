@@ -8,7 +8,7 @@
 #   models     default: claude-sonnet-5 claude-opus-5-5
 #
 # env: EVAL_PROJECT   UI project each "arrow" prompt runs against (prompts name its files;
-#                     default: the arrow-escape repo these prompts were written for)
+#                     required: a copy of the arrow-escape game these prompts were written for)
 #      EVAL_OUT       where runs land (default: $TMPDIR/taste-eval)
 #      EVAL_PARALLEL  concurrent sessions (default 4)
 #      EVAL_ONLY      regex of prompt ids to run, e.g. "P5|P8" (default: all)
@@ -21,7 +21,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 LABEL="${1:?label}"; MODE="${2:?installed|repo}"; shift 2
 MODELS=("$@"); [ ${#MODELS[@]} -gt 0 ] || MODELS=(claude-sonnet-5 claude-opus-5-5)
-export EVAL_PROJECT="${EVAL_PROJECT:-$HOME/Desktop/impark/furkansal/kutie-games/arrow-escape}"
+export EVAL_PROJECT="${EVAL_PROJECT:?set EVAL_PROJECT to the UI project the prompts run against (a copy is used)}"
 export EVAL_OUT="${EVAL_OUT:-${TMPDIR:-/tmp}/taste-eval}"
 mkdir -p "$EVAL_OUT"
 

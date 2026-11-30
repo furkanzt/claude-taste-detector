@@ -73,6 +73,7 @@ check "pointer: declined repo stays silent" "$(pointer "$TMP/ui-declined")" "<em
 OUT="$(HOOK_HOME="$H_NONE" pointer "$TMP/ui")"
 check "reminder: the user sees that impeccable is missing" "$(user_line <<<"$OUT")" "taste-detector: impeccable isn't installed, so design checks are off. Install it with npx impeccable install --user (needs Node.js), or ask Claude to install it."
 check "reminder: the model is told to offer the install with the question tool" "$(context <<<"$OUT")" "Ask the user once this session, with the question tool"
+refute "reminder: Claude Code keeps the once-this-session timing" "$OUT" "first reply"
 check "reminder: the offer runs the installer without prompts" "$(context <<<"$OUT")" "npx impeccable install --user -y"
 check "reminder: the pointer still follows" "$(context <<<"$OUT")" "This repo has UI code"
 check "reminder: an empty folder gets it too" "$(HOOK_HOME="$H_NONE" pointer "$TMP/empty" | user_line)" "impeccable isn't installed"
@@ -96,8 +97,9 @@ check "reminder: not repeated after a compact (once per session)" "$(user_line <
 check "reminder: the pointer still follows a compact" "$(context <<<"$OUT")" "This repo has UI code"
 refute "reminder: no install offer after a compact" "$OUT" "is not installed"
 check "reminder: a fresh start gets it" "$(HOOK_PAYLOAD='{"source":"startup"}' HOOK_HOME="$H_NONE" pointer "$TMP/ui" | user_line)" "impeccable isn't installed"
-# Codex loads hooks/hooks.json when a plugin has no Codex manifest (until 1.3.0); it sets PLUGIN_ROOT
-# and no CLAUDE_PROJECT_DIR. Its copy lives elsewhere, so the reminder could never clear there.
+# Codex loads hooks/hooks.json only when a plugin has no usable Codex manifest "hooks" entry (before
+# 1.3.0, or a broken path); it sets PLUGIN_ROOT and no CLAUDE_PROJECT_DIR. Its copy lives elsewhere,
+# so the reminder could never clear there.
 OUT="$(cd "$TMP/ui" && echo '{}' | env -u CLAUDE_PROJECT_DIR HOME="$H_NONE" PLUGIN_ROOT="$ROOT" CLAUDE_PLUGIN_ROOT="$ROOT" "$ROOT/hooks/session-pointer.sh")"
 check "reminder: none under Codex's fallback to the Claude hooks" "$(user_line <<<"$OUT")" "<empty>"
 check "reminder: Codex's fallback still gets the pointer" "$(context <<<"$OUT")" "This repo has UI code"
@@ -107,8 +109,40 @@ OUT="$(HOOK_HOST=agy HOOK_HOME="$H_NONE" pointer "$TMP/ui")"
 check "reminder (agy): the user line names the agent" "$(user_line <<<"$OUT")" "or ask the agent to install it."
 check "reminder (agy): the offer is asked in plain chat" "$(context <<<"$OUT")" "Ask the user once this session, in plain chat"
 refute "reminder (agy): no question tool" "$OUT" "question tool"
+refute "reminder (agy): Antigravity keeps the once-this-session timing" "$OUT" "first reply"
 check "reminder (agy): Antigravity's own copy silences it" "$(HOOK_HOST=agy HOOK_HOME="$H_AGY" pointer "$TMP/ui" | user_line)" "<empty>"
 check "reminder (agy): Claude Code's copy does not count" "$(HOOK_HOST=agy HOOK_HOME="$H_CLAUDE" pointer "$TMP/ui" | user_line)" "impeccable isn't installed"
+# Claude Code's wording names the skill, never a file path (the path is for agy and Codex).
+OUT="$(pointer "$TMP/ui")"
+check "pointer: Claude Code's wording loads the skill by name" "$OUT" "load the taste-detector:agents-with-taste skill before writing that code"
+refute "pointer: Claude Code's wording names no SKILL.md" "$OUT" "SKILL.md"
+
+# Codex (hooks/codex_adapter.py sets TASTE_DETECTOR_HOST=codex and CLAUDE_PROJECT_DIR, and passes on
+# Codex's PLUGIN_ROOT): only Codex's own copies count (the project's or ~/.agents/skills), the
+# wording says "the agent", asks in plain chat in the first reply and names the skill's SKILL.md.
+OUT="$(HOOK_HOST=codex HOOK_HOME="$H_NONE" pointer "$TMP/ui")"
+check "reminder (codex): the user line names the agent" "$(user_line <<<"$OUT")" "taste-detector: impeccable isn't installed, so design checks are off. Install it with npx impeccable install --user (needs Node.js), or ask the agent to install it."
+# Live check 2026-11-30: with "once this session" Codex's model answered a bare "hi" without asking.
+check "reminder (codex): the offer is asked in the first reply, in plain chat" "$(context <<<"$OUT")" "Ask the user in your first reply this session, before anything else, in plain chat:"
+refute "reminder (codex): no open-ended once-this-session timing" "$OUT" "Ask the user once this session"
+check "reminder (codex): the offer runs the installer from home without prompts" "$(context <<<"$OUT")" "cd ~ && npx impeccable install --user -y"
+refute "reminder (codex): no question tool" "$OUT" "question tool"
+check "pointer (codex): loads the skill by reading its SKILL.md" "$(context <<<"$OUT")" "load the taste-detector:agents-with-taste skill by reading $ROOT/skills/agents-with-taste/SKILL.md before writing that code"
+check "reminder (codex): Codex's global copy silences it" "$(HOOK_HOST=codex HOOK_HOME="$H_CODEX" pointer "$TMP/ui" | user_line)" "<empty>"
+check "reminder (codex): the pointer stays when Codex's copy is installed" "$(HOOK_HOST=codex HOOK_HOME="$H_CODEX" pointer "$TMP/ui" | context)" "This repo has UI code"
+mkdir -p "$TMP/ui-agents/app" && touch "$TMP/ui-agents/app/page.tsx" && fake_impeccable "$TMP/ui-agents/.agents/skills"
+check "reminder (codex): a project .agents copy silences it" "$(HOOK_HOST=codex HOOK_HOME="$H_NONE" pointer "$TMP/ui-agents" | user_line)" "<empty>"
+check "reminder (codex): Claude Code's global copy does not count" "$(HOOK_HOST=codex HOOK_HOME="$H_CLAUDE" pointer "$TMP/ui" | user_line)" "impeccable isn't installed"
+check "reminder (codex): Claude Code's project copy does not count" "$(HOOK_HOST=codex HOOK_HOME="$H_NONE" pointer "$TMP/ui-local" | user_line)" "impeccable isn't installed"
+check "reminder (codex): impeccable's Claude Code plugin does not count" "$(HOOK_HOST=codex HOOK_HOME="$H_PLUGIN" pointer "$TMP/ui" | user_line)" "impeccable isn't installed"
+check "reminder (codex): Antigravity's copy does not count" "$(HOOK_HOST=codex HOOK_HOME="$H_AGY" pointer "$TMP/ui" | user_line)" "impeccable isn't installed"
+OUT="$(HOOK_HOST=codex HOOK_HOME="$H_NONE" pointer "$TMP/swiftonly" | user_line)"
+check "reminder (codex): a Swift-only repo gets the Swift wording" "$OUT" "taste-detector: impeccable isn't installed, and taste-detector needs it. Install it with npx impeccable install --user (needs Node.js), or ask the agent to install it."
+OUT="$(HOOK_PAYLOAD='{"source":"compact"}' HOOK_HOST=codex HOOK_HOME="$H_NONE" pointer "$TMP/ui")"
+check "reminder (codex): not repeated after a compact" "$(user_line <<<"$OUT")" "<empty>"
+check "reminder (codex): the pointer still follows a compact" "$(context <<<"$OUT")" "This repo has UI code"
+OUT="$(echo '{"source":"startup"}' | HOME="$H_NONE" TASTE_DETECTOR_HOST=codex PLUGIN_ROOT="$ROOT" CLAUDE_PLUGIN_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$TMP/ui" "$ROOT/hooks/session-pointer.sh")"
+check "reminder (codex): Codex's PLUGIN_ROOT does not hide it when the adapter sets the project" "$(user_line <<<"$OUT")" "impeccable isn't installed"
 
 # Without jq the hooks cannot build their answers: the pointer says so in plain JSON, the nudge stays silent.
 mkdir -p "$TMP/nojq"
@@ -165,6 +199,28 @@ check "nudge: a Swift edit leaves the web nudge for the same session" "$(nudge "
 check "nudge: after a web edit the Swift nudge still fires" "$(nudge "$TMP/mac" "$TMP/mac/page.tsx" i >/dev/null; nudge "$TMP/mac" "$TMP/mac/Sources/A.swift" i)" "Swift file edited (A.swift)"
 mkdir -p "$TMP/mac-declined" && echo 'struct A {}' > "$TMP/mac-declined/A.swift" && decline "$TMP/mac-declined"
 check "nudge: a declined project gets no Swift nudge" "$(nudge "$TMP/mac-declined" "$TMP/mac-declined/A.swift" j)" "<empty>"
+OUT="$(nudge "$TMP/consented" "$TMP/consented/app/page.tsx" p)"
+check "nudge: Claude Code's wording loads the skill by name" "$OUT" "load taste-detector:agents-with-taste before your next edit"
+refute "nudge: Claude Code's wording names no SKILL.md" "$OUT" "SKILL.md"
+
+# Codex: hooks/codex_adapter.py sets TASTE_DETECTOR_HOST=codex and passes the impeccable it resolved
+# in TASTE_DETECTOR_IMPECCABLE (empty = none). Never the Claude-only setup question.
+codex_nudge() {  # codex_nudge <project> <file> <session> [impeccable cli]
+  echo "{\"session_id\":\"tdtest-$3\",\"tool_input\":{\"file_path\":\"$2\"}}" \
+    | HOME="${HOOK_HOME:-$H_CLAUDE}" TASTE_DETECTOR_HOST=codex TASTE_DETECTOR_IMPECCABLE="${4:-}" \
+      PLUGIN_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$1" CLAUDE_PLUGIN_ROOT="$ROOT" "$ROOT/hooks/taste-nudge.sh"
+}
+mkdir -p "$TMP/cfresh/app"; echo 'export default 1' > "$TMP/cfresh/app/page.tsx"
+OUT="$(codex_nudge "$TMP/cfresh" "$TMP/cfresh/app/page.tsx" q "$H_CLAUDE/.claude/skills/impeccable/scripts/impeccable")"
+refute "nudge (codex): unwired + undecided + Claude Code's copy still asks no setup question" "$OUT" "First UI edit in this project"
+refute "nudge (codex): never names the wire script" "$OUT" "wire-impeccable"
+check "nudge (codex): the plain nudge names the skill's SKILL.md" "$OUT" "load taste-detector:agents-with-taste (load it by reading $ROOT/skills/agents-with-taste/SKILL.md) before your next edit"
+check "nudge (codex): no Claude files in the project" "$([ -e "$TMP/cfresh/.claude" ] && echo present)" "<empty>"
+check "nudge (codex): scans with the impeccable the adapter passes" "$(codex_nudge "$TMP/codexscan" "$TMP/codexscan/app/a.css" r "$H_CODEX/.agents/skills/impeccable/scripts/impeccable")" "impeccable flagged gradient-text in a.css"
+check "nudge (codex): without impeccable the plain nudge" "$(HOOK_HOME="$H_NONE" codex_nudge "$TMP/codexscan" "$TMP/codexscan/app/a.css" s)" "UI file edited"
+OUT="$(codex_nudge "$TMP/mac" "$TMP/mac/Sources/A.swift" t)"
+check "nudge (codex): a Swift edit gets the Swift nudge" "$OUT" "Swift file edited (A.swift)"
+check "nudge (codex): the Swift nudge names the skill's SKILL.md" "$OUT" "(load it by reading $ROOT/skills/agents-with-taste/SKILL.md)"
 
 # --- wire-impeccable.sh (against the fake Claude Code copy in $H_CLAUDE)
 mkdir -p "$TMP/wire/.claude" && git -C "$TMP/wire" init -q

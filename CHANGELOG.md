@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.3.0 — 2026-11-30
+
+taste-detector now runs in Codex, with its own files; Claude Code and Antigravity behave as in 1.2.0.
+
+### Added
+- **Codex support.** `.codex-plugin/plugin.json` names a Codex-only hooks file,
+  `hooks/codex-hooks.json`, so Claude Code's `hooks/hooks.json` never runs in Codex. Both hooks go
+  through `hooks/codex_adapter.py`, which wraps the same bash scripts (`TASTE_DETECTOR_HOST=codex`).
+- **Session start in Codex:** the pointer to `taste-detector:agents-with-taste`, worded for a model
+  that loads a skill by reading its `SKILL.md`, and the missing-impeccable reminder (counted only
+  when impeccable's skill is at `.agents/skills/impeccable` in the project or the home folder; not
+  repeated after a compact; the offer is asked in plain chat, in the model's first reply: with
+  "once this session", as Claude Code and Antigravity have it, Codex's model answered a bare "hi"
+  without asking in the live check).
+- **First-UI-edit and Swift nudges in Codex**, found by reading the `apply_patch` text (Add, Update,
+  Delete and Move, several files per patch). The project is the git root of the session folder.
+  Never the Claude-only one-question setup or `wire-impeccable.sh`.
+- **`agents/openai.yaml`** for all 13 of Emil's vendored guides (`allow_implicit_invocation:
+  false`), a second local change to the vendored folders: the 10 the router reads, and the three
+  slash-only extras, which Emil marked user-only and which Codex would otherwise start on its own
+  (it ignores `disable-model-invocation`).
+- The router skill tells Codex users to approve the hooks in `/hooks` when no line arrived, and
+  offers the slash-only extras as `$taste-detector:<name>`.
+- README: a Codex install section and its limits. Only the `apply_patch` tool call is seen, and
+  hooks need approval again after every plugin update.
+- Checked live in the Codex CLI 0.172 (local-checkout install): the pointer, the first-edit nudge
+  (also when `apply_patch` is called from Codex's code-mode tool), the reminder line shown to the
+  user after the first message, and the hide-files (the model sees only `agents-with-taste`). Not
+  yet checked: the `owner/repo` install and the desktop app.
+- Tests: `tests/test_codex_adapter.py` (67, including one for `PYTHONSAFEPATH=1`, under which the
+  adapter's sibling import used to fail), `tests/hooks.test.sh` (111 checks, 31 new: 25 for the
+  Codex host, 6 that pin Claude Code's and Antigravity's wording); `tests/test_agy_adapter.py`
+  (46) is unchanged. A differential run of the shared scripts at 1.2.0 and now (3,116 runs over
+  hosts, homes and projects) found Claude Code's and Antigravity's output byte-identical; the later
+  Codex-only change to the offer's timing is covered by checks that pin "once this session" for
+  both.
+
 ## 1.2.0 — 2026-11-29
 
 taste-detector needs impeccable, and until now only one narrow Claude Code path ever said so (the

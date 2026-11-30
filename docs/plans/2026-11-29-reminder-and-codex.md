@@ -135,6 +135,91 @@ developers.openai.com to learn.chatgpt.com; re-check before building.
   `~/.agents/skills/impeccable` and Codex hooks to `~/.codex/hooks.json` (PostToolUse on
   `Edit|Write|apply_patch` + a Stop deep pass), so a second detector run from this plugin would double-report.
 
+## Build results (1.3.0, 2026-11-30)
+Built by a 10-agent workflow (about 1.4M tokens, 34 minutes): three verified the Codex facts, one
+wrote the plan and failing tests, two built it, three reviewed it. Facts read in the `openai/codex`
+source at tag `rust-v0.172.0` (paths relative to `codex-rs/`); the author's local CLI is
+0.171.0-alpha.13.2. Nothing below has run inside Codex yet.
+
+Verified in source:
+- An explicit manifest `hooks` entry (`"./hooks/codex-hooks.json"`) **replaces** the default
+  `hooks/hooks.json`; nothing is merged (`core-plugins/src/loader.rs`, `load_plugin_hooks`). An
+  invalid value (no `./`, `..`, wrong type) is dropped with a warning and Codex **falls back** to
+  `hooks/hooks.json` - Claude Code's file - so a test pins the value. A missing named file loads
+  nothing. Manifest lookup order: a root `plugin.json` with an agent-plugins.org `$schema`, then
+  `.codex-plugin/`, `.claude-plugin/`, `.cursor-plugin/` (`exec-server-protocol/src/protocol.rs`).
+- The hooks file allows only `description` and `hooks` at the top level (`deny_unknown_fields`,
+  `config/src/hook_config.rs`), so Antigravity's root `hooks.json` could never be used.
+- apply_patch's PostToolUse payload has no `file_path`: `tool_input.command` is the whole patch
+  (`*** Add File:`, `*** Update File:` + optional `*** Move to:`, `*** Delete File:`, an optional
+  `*** Environment ID:` line); paths resolve against the turn's cwd, which is also the payload's
+  `cwd` and the hook's working directory (`apply-patch/src/parser.rs`, `core/src/hook_runtime.rs`).
+  Only the dedicated apply_patch tool call fires it: a patch run through the shell tool, or a file
+  written by a shell command, fires nothing.
+- Hook trust: plugin hooks are skipped until the user trusts them in `/hooks` (CLI) or Settings >
+  Hooks (desktop). The trusted hash covers the hook declaration and every file in the plugin root,
+  excluding `__pycache__`, `*.pyc`, `.venv`, `*.egg-info` (`hooks/src/engine/plugin_fingerprint.rs`),
+  so every update that changes any file needs re-approval.
+- Skills in a plugin are named `plugin:skill`; `agents/openai.yaml` with
+  `policy.allow_implicit_invocation: false` keeps a skill off the implicit menu; Codex ignores
+  `disable-model-invocation`; a `$plugin:skill` mention resolves in the mention parser.
+
+Open before the live check (results below): whether plugin hooks run in the Codex CLI (the plugin
+docs say desktop only for manually installed plugins; the loader has no such gate); how the CLI and
+the desktop app render a hook's `systemMessage`; whether `codex plugin marketplace add` / `codex
+plugin add` behave as the source says with this repo's `.claude-plugin/marketplace.json`; the `$`
+mention and `/skills` picker in practice; how the install offer fares under Codex's sandbox (it
+needs the network and writes outside the project, so Codex may ask the user to approve it).
+
+Live check, Codex CLI 0.172.0 (2026-11-30), on a throwaway git project holding `index.html` and
+`styles.css`, the plugin added from a local checkout; results read from the screen and from
+Codex's session log (`~/.codex/sessions/…/rollout-*.jsonl`):
+- `codex plugin marketplace add <local path>` and `codex plugin add taste-detector@taste-detector`
+  worked as the source says, with this repo's `.claude-plugin/marketplace.json`. The plugin is
+  copied whole (`.git` and `tests/` included) to
+  `~/.codex/plugins/cache/taste-detector/taste-detector/1.3.0`. The `owner/repo` form was not run.
+- Plugin hooks run in the CLI once trusted. `~/.codex/config.toml` then holds one
+  `[hooks.state."taste-detector@taste-detector:hooks/codex-hooks.json:<event>:0:0"]` entry per hook,
+  with `trusted_hash` and `trusted_content_hash`.
+- Session start: Codex runs SessionStart when the first message starts the first turn, not when the
+  CLI opens. The model got exactly one taste-detector message, the pointer, as a developer message,
+  and quoted it word for word.
+- Edit: asked to make a button's press feel better, the model read `agents-with-taste/SKILL.md`, the
+  opt-in file, `emil-design-eng/SKILL.md` and `animate/RECIPES.md` before editing, then patched with
+  `cubic-bezier(0.23, 1, 0.32, 1)`, 160 ms, `scale(0.97)` and a reduced-motion rule. The patch went
+  through `apply_patch` called from Codex's code-mode `exec` tool, and the PostToolUse hook (matcher
+  `apply_patch`) still fired: the first-edit nudge arrived word for word, next to impeccable's own
+  Codex hook message.
+- Hide-files work: the model's implicit skill list holds `taste-detector:agents-with-taste` only. The
+  user's `$` picker lists the guides, the three extras included, as `<name> (taste-detector)`; what
+  a pick inserts was not observed.
+- Reminder: with impeccable's Codex copy (`~/.agents/skills/impeccable`) renamed away for two
+  minutes, the CLI showed, after the first message: `↳ Hook · taste-detector: impeccable isn't
+  installed, so design checks are off. Install it with npx impeccable install --user (needs
+  Node.js), or ask the agent to install it.` The model got the offer instruction but answered a bare
+  "hi" with a greeting and did not ask (one run, GPT-6-Luna; the instruction says "once this
+  session", with no timing). The owner chose one try at a Codex-only fix: the offer now says "Ask
+  the user in your first reply this session, before anything else, in plain chat" (Claude Code and
+  Antigravity keep "once this session"). Re-run the same way after re-adding the plugin and
+  trusting its hooks again: the model's first reply to "hi" was the install question, word for
+  word, with the options "Yes (Recommended)" and "Not now".
+- A fake `HOME` does not reach Codex's hooks: hooks run from Codex's shell snapshot, which records
+  the real home folder. Testing the reminder needs impeccable's Codex copy really absent.
+- Not checked live: the `owner/repo` install, the desktop app, what a `$` pick inserts, the install
+  offer under Codex's sandbox.
+
+Review fixes before commit: the adapter puts its own folder on `sys.path` (with `PYTHONSAFEPATH=1`
+the sibling import failed before `main()`'s safety net) and writes no bytecode; test counts and two
+README lines corrected. Suites pass on Python 3.12 and on macOS's system Python 3.9. A differential
+run of the shared scripts at 1.2.0 and 1.3.0 (3,116 runs) found Claude Code's and Antigravity's
+output byte-identical.
+
+Open points from the build: the three slash-only extras (`review-animations`, `pick-ui-library`,
+`prototype`) had no `agents/openai.yaml`, so Codex listed them on its implicit menu although Emil
+marked them user-only - resolved 2026-11-30, the owner chose to give them the file too (13 in all);
+on the first UI edit, the nudge's scan repeats what impeccable's own Codex
+hook reports (as in Claude Code with global hooks).
+
 ## Appendix: approved README install draft
 
 Approved in Q13. It replaces the README's current "## Install" section in 1.2.0 (the Codex part

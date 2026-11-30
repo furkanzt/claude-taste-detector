@@ -1,0 +1,25 @@
+{
+  "name": "taste-detector",
+  "version": "1.3.0",
+  "description": "Emil Kowalski's motion-and-feel rules for UI and games in Codex, routed through one skill (agents-with-taste): a session-start pointer in UI repos, a finding-aware nudge on UI edits, and a reminder with an install offer while impeccable is missing.",
+  "author": {
+    "name": "M. Furkan Özateş",
+    "url": "https://github.com/furkanzt"
+  },
+  "homepage": "https://github.com/furkanzt/claude-taste-detector",
+  "repository": "https://github.com/furkanzt/claude-taste-detector",
+  "license": "MIT",
+  "keywords": [
+    "design",
+    "animation",
+    "motion",
+    "taste",
+    "impeccable",
+    "emil-kowalski",
+    "hooks",
+    "ui",
+    "ux"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json"
+}
