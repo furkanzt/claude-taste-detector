@@ -40,7 +40,7 @@ Emil Kowalski's motion and feel rules, shipped as ten guides beside this skill. 
 
 impeccable owns layout, colour, type, UX, and accessibility, and picks which moments earn motion (step 2 loads it for open-ended requests). Run step 3 on each moment it picks. One review per concern: impeccable critiques the design, the guides settle the motion.
 
-To wire impeccable's own per-project auto-check, follow [reference/first-ui-edit.md](reference/first-ui-edit.md).
+To wire impeccable's own per-project auto-check in Claude Code, follow [reference/first-ui-edit.md](reference/first-ui-edit.md). In Antigravity, skip it: that setup writes Claude Code's hooks into `.claude/`, and the plugin runs impeccable's detector after each UI edit there itself.
 
 ## Games
 

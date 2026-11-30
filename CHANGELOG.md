@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Google Antigravity (`agy`) support from the same repo.** `.antigravity-plugin/plugin.json` and a
+  root `hooks.json` make the repo an Antigravity plugin too; Claude Code still reads
+  `.claude-plugin/` and `hooks/hooks.json`, unchanged. `hooks/agy_adapter.py` runs the existing
+  hook scripts with Antigravity's payload rebuilt as the Claude one and answers in Antigravity's
+  shape. Install with `agy plugin install <path>`.
+- **Antigravity: the session-start pointer**, worded to load the skill by reading its `SKILL.md`
+  (Antigravity has no Skill tool), injected at most once per folder every 10 minutes because
+  Antigravity fires `SessionStart` in every helper conversation.
+- **Antigravity: the first-UI-edit nudge**, finding-aware and once per conversation as in Claude
+  Code. Antigravity's `PostToolUse` cannot add a message, so the nudge is queued per conversation
+  and delivered by the next `PreInvocation`, just before the model's next step.
+- **Antigravity: impeccable's detector after every UI edit.** impeccable's own auto-check does not
+  run in Antigravity, so the adapter runs `impeccable detect --json <file>` from the project root
+  after each `write_file`/`edit_file` of a UI file (5-second limit) and queues any findings with
+  impeccable's triage ask. Skipped silently without impeccable, in a declined project, and for a
+  clean, failed or timed-out scan. impeccable's end-of-turn deep pass has no Antigravity
+  equivalent: its `hook` subcommand's input is undocumented.
+- **Antigravity: `.agy-quiet` marker.** A `.agy-quiet` file in the conversation's folder or above
+  it makes the adapter inject, queue and deliver nothing there (measurement directories).
+- `tests/test_agy_adapter.py`: 39 stdlib tests for the Antigravity side, run with a temporary
+  `HOME` and a fake impeccable; every guarded branch was red-proofed by mutation.
+
+### Changed
+- `session-pointer.sh` and `taste-nudge.sh` read `TASTE_DETECTOR_HOST=agy` (set only by the
+  adapter): the pointer and nudge name the skill's `SKILL.md`, and the nudge never starts the
+  Claude-only setup, which would wire impeccable's Claude Code hooks into `.claude/`.
+  `taste-nudge.sh` also takes the impeccable the adapter resolved (`TASTE_DETECTOR_IMPECCABLE`),
+  because Antigravity's global copy lives under `~/.gemini/config/skills`. With neither variable
+  set, Claude Code's output is byte-identical to 1.1.1.
+- `agents-with-taste` and its `reference/first-ui-edit.md` say the impeccable setup flow is Claude
+  Code only.
+
 ## 1.1.1 — 2026-10-16
 
 Re-verified against a clean reinstall of impeccable (`npx impeccable install --user`, engine

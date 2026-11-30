@@ -1,0 +1,8 @@
+{
+  "name": "taste-detector",
+  "description": "Emil Kowalski's motion-and-feel rules for UI and games in Antigravity, routed through one skill (agents-with-taste): a session-start pointer in UI repos, a finding-aware nudge on the first UI edit, and impeccable's detector after every UI edit, run through the agy hook adapter.",
+  "version": "1.1.1",
+  "author": {
+    "name": "M. Furkan Özateş"
+  }
+}

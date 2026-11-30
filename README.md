@@ -46,7 +46,9 @@ impeccable's on the menu.
 - **`hooks/wire-impeccable.sh`** — wires impeccable's own per-project auto-check by symlinking the
   global install and registering the exact hook commands impeccable's installer writes. No
   download, no 14 MB copy in the repo, idempotent. Run by Claude after the user says yes in the
-  first-edit flow, or by hand: `hooks/wire-impeccable.sh <project-dir>`.
+  first-edit flow, or by hand: `hooks/wire-impeccable.sh <project-dir>`. Claude Code only.
+- **`.antigravity-plugin/plugin.json`, `hooks.json` (repo root), `hooks/agy_adapter.py`** — the
+  same plugin for Google Antigravity; see [In Antigravity](#in-antigravity-agy).
 
 ## The per-project gate
 
@@ -69,6 +71,71 @@ impeccable itself is installed once per machine, separately (`npx impeccable ins
 This plugin never forks, vendors, or patches it; it only registers impeccable's own hook command
 in a project, on consent.
 
+## In Antigravity (`agy`)
+
+The same repo is also an Antigravity plugin. Antigravity reads `.antigravity-plugin/plugin.json`
+and the `hooks.json` at the repo root; Claude Code keeps reading `.claude-plugin/` and
+`hooks/hooks.json`, which are unchanged. Install it with:
+
+```
+agy plugin install <path to this repo>
+```
+
+The skills keep their names: `/taste-detector:agents-with-taste` and `/taste-detector:<guide>`.
+The root `hooks.json` runs every hook through `hooks/agy_adapter.py`. The adapter turns
+Antigravity's JSON into the Claude Code payload the existing scripts read (`write_file` becomes
+`Write`, `edit_file` becomes `Edit`), runs them, and answers in Antigravity's shape. Antigravity
+has no `CLAUDE_PROJECT_DIR`, so the project is the git root of the conversation's folder (the
+folder itself outside git).
+
+What runs:
+
+- **The session-start pointer**, worded for Antigravity: it names the skill's `SKILL.md` path,
+  because Antigravity loads a skill by reading that file (or by the user typing
+  `/taste-detector:agents-with-taste`), not with a Skill tool. Antigravity fires `SessionStart` in
+  every helper conversation too, so the pointer is injected at most once per folder every 10
+  minutes.
+- **The first-UI-edit nudge**, finding-aware as in Claude Code, once per conversation. It arrives
+  one step late: Antigravity's `PostToolUse` cannot add a message for the model, so the text is
+  queued per conversation and a `PreInvocation` hook injects it just before the model's next step.
+- **impeccable's detector after every UI edit.** impeccable's own auto-check does not run in
+  Antigravity (its installer writes Gemini CLI hooks into `~/.gemini/settings.json`, which
+  Antigravity never reads). So after each `write_file` or `edit_file` of a UI file the adapter runs
+  `impeccable detect --json <file>` from the project root, with a 5-second limit, and queues any
+  findings for the model with impeccable's triage ask (fix, suppress with a reason, or leave, and
+  say which). A clean scan says nothing. impeccable is looked up in the project's
+  `.claude/skills/impeccable`, then `~/.gemini/config/skills/impeccable`, then
+  `~/.claude/skills/impeccable`, then `PATH`; without it, this step is skipped silently.
+
+What does not run, and why:
+
+- **The one-question setup and `wire-impeccable.sh`.** They wire impeccable's *Claude Code* hooks
+  into `.claude/settings.local.json` and link `.claude/skills/impeccable`: the wrong tool for
+  Antigravity, and Claude files in the project. In Antigravity impeccable counts as not wired, and
+  the nudge is the plain finding-aware one. The skill's setup reference says the same, so the model
+  does not run the script by hand.
+- **impeccable's end-of-turn deep pass** (its `Stop` hook in Claude Code). The stand-in above
+  covers only the per-edit check: it uses `impeccable detect`, whose interface is documented.
+  impeccable's `hook` subcommand, which runs both checks in Claude Code, has no documented input
+  format (`impeccable hook --help` prints nothing), so the adapter does not call it.
+- **The routing eval** (`tests/eval/`) drives Claude Code only.
+
+The gate works as in Claude Code: `"declined"` silences the pointer, the nudge and the detector
+step. A file named `.agy-quiet` in the conversation's folder or any folder above it marks a
+measurement directory: there the adapter injects, queues and delivers nothing.
+
+State: the queue and the per-folder stamps go to `$PLUGIN_DATA`, else
+`~/.gemini/config/taste-detector-state`; the nudge's once-per-session marker is the same
+`/tmp/claude-taste-nudge-<conversation id>` file Claude Code uses. Every inner step has a limit
+below the timeouts in the root `hooks.json`, so a slow step answers neutrally instead of being
+killed, and the adapter never blocks. `agy plugin validate .` (agy 1.5.14) passes with three
+warnings. One says `hooks/hooks.json` is never loaded, which is right: that file is Claude Code's.
+The other two are about size: Antigravity loads only the first 24,000 bytes of a skill body, and
+`emil-design-eng` and `write-swift` are longer. The router reads guides as files, so this matters when one of them
+is typed as a slash command. Whether Antigravity honours `disable-model-invocation: true` on the
+ten router-read guides is not checked. The queue, quiet-marker and dedup code is adapted from the
+author's tdd-bdd-harness plugin (MIT).
+
 ## Maintaining
 
 **Relationship to impeccable.** impeccable owns layout, colour, type, UX/IA, accessibility and
@@ -86,6 +153,9 @@ deliberate, reviewed pull. The GitHub archive for a pinned commit extracts to `s
 push. Everyone with the marketplace added picks it up on their next Claude Code startup.
 
 **Tests.** `tests/hooks.test.sh` pipe-tests all three hook scripts against throwaway fixtures.
+`python3 tests/test_agy_adapter.py` (stdlib only) tests the Antigravity side: the manifests, the
+root `hooks.json`, the adapter, the queue and the detector step, with a temporary `HOME` and a fake
+impeccable, never agy, a model, `~/.claude` or `~/.gemini`.
 `tests/eval/run.sh <label> <installed|repo> [model …]` is the routing eval. It runs the prompts in
 `tests/eval/prompts.tsv` headlessly against throwaway copies of a UI project, then scores whether
 Claude reached `agents-with-taste`, the right guide, and impeccable, and whether it stayed quiet on

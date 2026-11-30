@@ -37,17 +37,29 @@ GATE="$PROJECT/.agents-with-taste/state.local.json"
 [ -f "$GATE" ] && STATUS="$(jq -r '.status // empty' "$GATE" 2>/dev/null || true)"
 [ "$STATUS" = "declined" ] && exit 0
 
+# Antigravity: hooks/agy_adapter.py sets TASTE_DETECTOR_HOST=agy and passes the impeccable it
+# resolved in TASTE_DETECTOR_IMPECCABLE (empty = not installed), since agy's global copy lives
+# under ~/.gemini. Claude Code sets neither, so its lookup below is unchanged.
+AGY=0
+[ "${TASTE_DETECTOR_HOST:-}" = agy ] && AGY=1
+SKILL="taste-detector:agents-with-taste"
+[ "$AGY" = 1 ] && SKILL="$SKILL (load it by reading $ROOT/skills/agents-with-taste/SKILL.md)"
+
 IMPECCABLE=""
-for candidate in \
-  "$PROJECT/.claude/skills/impeccable/scripts/impeccable" \
-  "$HOME/.claude/skills/impeccable/scripts/impeccable"; do
-  if [ -x "$candidate" ]; then
-    IMPECCABLE="$candidate"
-    break
+if [ -n "${TASTE_DETECTOR_IMPECCABLE+set}" ]; then
+  [ -x "$TASTE_DETECTOR_IMPECCABLE" ] && IMPECCABLE="$TASTE_DETECTOR_IMPECCABLE"
+else
+  for candidate in \
+    "$PROJECT/.claude/skills/impeccable/scripts/impeccable" \
+    "$HOME/.claude/skills/impeccable/scripts/impeccable"; do
+    if [ -x "$candidate" ]; then
+      IMPECCABLE="$candidate"
+      break
+    fi
+  done
+  if [ -z "$IMPECCABLE" ] && command -v impeccable >/dev/null 2>&1; then
+    IMPECCABLE="$(command -v impeccable)"
   fi
-done
-if [ -z "$IMPECCABLE" ] && command -v impeccable >/dev/null 2>&1; then
-  IMPECCABLE="$(command -v impeccable)"
 fi
 
 # "Wired" = impeccable's own hook is registered for this project, not merely installed somewhere.
@@ -73,18 +85,20 @@ MOTION_IDS="$(echo "$FINDINGS" | jq -r --arg re "$MOTION_RE" '[.[] | select(.ant
 ALL_IDS="$(echo "$FINDINGS" | jq -r '[.[] | .antipattern] | unique | join(", ")' 2>/dev/null || true)"
 NAME="$(basename "$FILE")"
 
-if [ "$WIRED" = 0 ] && [ -z "$STATUS" ]; then
+# The setup branch wires impeccable's Claude Code hooks into .claude/ - never from Antigravity,
+# where it would wire the wrong tool and write Claude files into the project.
+if [ "$AGY" = 0 ] && [ "$WIRED" = 0 ] && [ -z "$STATUS" ]; then
   if [ -n "$ALL_IDS" ]; then SCAN=" impeccable's scan of $NAME found: $ALL_IDS."
   elif [ -n "$IMPECCABLE" ]; then SCAN=" impeccable's scan of $NAME came back clean."
   else SCAN=" impeccable isn't installed on this machine, so there is no scan."
   fi
   MSG="[taste-detector] First UI edit in this project, and impeccable's auto-check isn't set up here.$SCAN Before your next step, follow $ROOT/skills/agents-with-taste/reference/first-ui-edit.md: ask the user once; on yes run \"$ROOT/hooks/wire-impeccable.sh\" \"$PROJECT\" \"$FILE\" <every other UI file changed this session> - it wires impeccable and re-checks those files - then triage what it reports and apply taste-detector:agents-with-taste to that same change."
 elif [ -n "$MOTION_IDS" ]; then
-  MSG="[taste-detector] impeccable flagged motion issues in $NAME ($MOTION_IDS). Load taste-detector:agents-with-taste now and fix them with its animate and emil-design-eng guides before continuing."
+  MSG="[taste-detector] impeccable flagged motion issues in $NAME ($MOTION_IDS). Load $SKILL now and fix them with its animate and emil-design-eng guides before continuing."
 elif [ -n "$ALL_IDS" ]; then
-  MSG="[taste-detector] impeccable flagged $ALL_IDS in $NAME. If any of them touch press/hover feedback, transitions, or feel, load taste-detector:agents-with-taste (emil-design-eng guide) while fixing them."
+  MSG="[taste-detector] impeccable flagged $ALL_IDS in $NAME. If any of them touch press/hover feedback, transitions, or feel, load $SKILL (emil-design-eng guide) while fixing them."
 else
-  MSG="[taste-detector] UI file edited. If this change adds or alters motion, press/hover feedback, transitions, or game feel, load taste-detector:agents-with-taste before your next edit; text- or layout-only changes need nothing further."
+  MSG="[taste-detector] UI file edited. If this change adds or alters motion, press/hover feedback, transitions, or game feel, load $SKILL before your next edit; text- or layout-only changes need nothing further."
 fi
 
 jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":$msg}}'

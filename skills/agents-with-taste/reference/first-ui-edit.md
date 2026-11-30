@@ -1,5 +1,7 @@
 # First UI edit in a project without impeccable's auto-check
 
+**Claude Code only.** In Antigravity the nudge never sends you here, and `wire-impeccable.sh` must not be run there: it writes Claude Code's hooks and a `.claude/skills` link into the project, which Antigravity never reads.
+
 The nudge hook sends you here on the first UI edit of a session, in a project where impeccable's own auto-check isn't wired and the taste gate is undecided. The goal: the user answers once, and on yes **the change you just made** gets the full check — not only the edits after it.
 
 The nudge message carries the absolute paths used below. Reached from the skill instead, the script is at `<agents-with-taste base directory>/../../hooks/wire-impeccable.sh`, and the detector is `~/.claude/skills/impeccable/scripts/impeccable`.
