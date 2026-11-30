@@ -20,6 +20,8 @@ animate · emil-design-eng · apple-design · mobile-native · animation-vocabul
 first UI edit ── hooks/taste-nudge.sh ── runs impeccable's detector on the file, names the guide
                                          that fits; in an unwired project, starts the one-question
                                          setup (reference/first-ui-edit.md)
+first Swift edit ── hooks/taste-nudge.sh ── names apple-design (motion) and write-swift; no scan,
+                                            no setup question
 ```
 
 Hooks only inject context; loading the skill stays Claude's call each time. The pointer and the
@@ -42,7 +44,10 @@ impeccable's on the menu.
   repos and wherever the gate says `declined`.
 - **`hooks/taste-nudge.sh`** (PostToolUse on Edit/Write, once per session) — runs impeccable's
   detector on the first UI file edited (project-local copy → this machine's global install → PATH)
-  and names the guide that fits the finding.
+  and names the guide that fits the finding. The first `.swift` edit gets its own nudge, with its
+  own once-per-session marker: it names `apple-design` for SwiftUI/AppKit motion and `write-swift`
+  for the code, and runs no scan and no setup question, because impeccable's detector reads web
+  files, not Swift.
 - **`hooks/wire-impeccable.sh`** — wires impeccable's own per-project auto-check by symlinking the
   global install and registering the exact hook commands impeccable's installer writes. No
   download, no 14 MB copy in the repo, idempotent. Run by Claude after the user says yes in the
@@ -95,15 +100,17 @@ What runs:
   `/taste-detector:agents-with-taste`), not with a Skill tool. Antigravity fires `SessionStart` in
   every helper conversation too, so the pointer is injected at most once per folder every 10
   minutes.
-- **The first-UI-edit nudge**, finding-aware as in Claude Code, once per conversation. It arrives
-  one step late: Antigravity's `PostToolUse` cannot add a message for the model, so the text is
-  queued per conversation and a `PreInvocation` hook injects it just before the model's next step.
+- **The first-UI-edit nudge**, finding-aware as in Claude Code, once per conversation, and the
+  Swift nudge on the first `.swift` edit. They arrive one step late: Antigravity's `PostToolUse`
+  cannot add a message for the model, so the text is queued per conversation and a
+  `PreInvocation` hook injects it just before the model's next step.
 - **impeccable's detector after every UI edit.** impeccable's own auto-check does not run in
   Antigravity (its installer writes Gemini CLI hooks into `~/.gemini/settings.json`, which
-  Antigravity never reads). So after each `write_file` or `edit_file` of a UI file the adapter runs
-  `impeccable detect --json <file>` from the project root, with a 5-second limit, and queues any
-  findings for the model with impeccable's triage ask (fix, suppress with a reason, or leave, and
-  say which). A clean scan says nothing. impeccable is looked up in the project's
+  Antigravity never reads). So after each `write_file` or `edit_file` of a web UI file (not
+  `.swift`, which the detector cannot read) the adapter runs `impeccable detect --json <file>`
+  from the project root, with a 5-second limit, and queues any findings for the model with
+  impeccable's triage ask (fix, suppress with a reason, or leave, and say which). A clean scan
+  says nothing. impeccable is looked up in the project's
   `.claude/skills/impeccable`, then `~/.gemini/config/skills/impeccable`, then
   `~/.claude/skills/impeccable`, then `PATH`; without it, this step is skipped silently.
 
@@ -126,7 +133,7 @@ measurement directory: there the adapter injects, queues and delivers nothing.
 
 State: the queue and the per-folder stamps go to `$PLUGIN_DATA`, else
 `~/.gemini/config/taste-detector-state`; the nudge's once-per-session marker is the same
-`/tmp/claude-taste-nudge-<conversation id>` file Claude Code uses. Every inner step has a limit
+`/tmp/claude-taste-nudge-<conversation id>` file Claude Code uses (`…-swift` for the Swift nudge). Every inner step has a limit
 below the timeouts in the root `hooks.json`, so a slow step answers neutrally instead of being
 killed, and the adapter never blocks. `agy plugin validate .` (agy 1.5.14) passes with three
 warnings. One says `hooks/hooks.json` is never loaded, which is right: that file is Claude Code's.

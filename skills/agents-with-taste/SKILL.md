@@ -27,14 +27,15 @@ Emil Kowalski's motion and feel rules, shipped as ten guides beside this skill. 
    | where a UI could gain motion (read-only scan) | `find-animation-opportunities` |
    | auditing a codebase's existing motion (read-only plan) | `improve-animations` |
    | React Native / Expo motion | `animate-expo` — plus its `RECIPES.md` |
-   | Swift code | `write-swift` |
+   | SwiftUI or AppKit motion: springs, `withAnimation`, transitions, gestures | `apple-design` for the motion rules (its examples are web code; carry them over to SwiftUI) — plus `write-swift` |
+   | other Swift code | `write-swift` |
    | the Sonner toast library | `ask-sonner` — plus its `API.md` |
 
    Done when every chosen guide has been read in full, before any motion code is written.
 
 3. **Build to the guides.** Take each motion change's easing curve, duration, and interruption behaviour from a guide rule, not from habit. When the guides genuinely leave a call open (two curves both fit, no default spring), ask with the question tool — after checking `emil-design-eng`'s Decision Framework and `animate/RECIPES.md`, which settle most cases.
 
-   Done when every motion change in the diff has a curve, a duration, and an interruption behaviour you can trace to a guide rule, and `prefers-reduced-motion` is honoured.
+   Done when every motion change in the diff has a curve, a duration, and an interruption behaviour you can trace to a guide rule, and reduced motion is honoured (`prefers-reduced-motion` on the web, `accessibilityReduceMotion` in SwiftUI, `NSWorkspace.shared.accessibilityDisplayShouldReduceMotion` in AppKit).
 
 ## With impeccable
 

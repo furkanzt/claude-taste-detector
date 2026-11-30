@@ -1,13 +1,17 @@
 #!/bin/bash
-# PostToolUse[Edit|Write], once per session, on the first UI-file edit. Two jobs:
+# PostToolUse[Edit|Write], once per session for each kind of file: the first web UI edit and the
+# first Swift edit, each with its own marker. Three jobs:
 #
 # 1. First UI edit in a project where impeccable's own auto-check isn't wired and the taste gate is
 #    undecided: point Claude at reference/first-ui-edit.md, which asks the user ONCE and, on yes,
 #    wires impeccable (hooks/wire-impeccable.sh), re-checks the change just made, and applies
 #    agents-with-taste to it - so the first edit is covered, not only the ones after it.
-# 2. Everywhere else: a finding-aware nudge toward agents-with-taste. It runs impeccable's detector
-#    on the just-edited file itself (not impeccable's cache - reading another hook's cache would
-#    race whichever hook the harness runs second) and names the guide that fits what it found.
+# 2. Any other first web UI edit: a finding-aware nudge toward agents-with-taste. It runs
+#    impeccable's detector on the just-edited file itself (not impeccable's cache - reading another
+#    hook's cache would race whichever hook the harness runs second) and names the guide that fits
+#    what it found.
+# 3. First Swift edit (its own once-per-session marker): names the guides for Swift and SwiftUI
+#    motion. No detector run and no setup question - impeccable's detector reads web files, not Swift.
 #
 # Registered globally by this plugin, so it cannot assume impeccable exists for this project: the
 # detector lookup falls back project-local -> this machine's global install -> PATH -> none.
@@ -22,12 +26,17 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 
 [ -z "$FILE" ] && exit 0
 
+KIND=web
 case "$FILE" in
   *.tsx|*.jsx|*.vue|*.svelte|*.astro|*.css|*.scss|*.sass|*.less|*.html) ;;
+  *.swift) KIND=swift ;;
   *) exit 0 ;;
 esac
 
+# Swift has its own once-per-session marker, so in a project with both kinds a Swift edit never
+# uses up the web nudge (or the reverse).
 SENTINEL="/tmp/claude-taste-nudge-${SESSION}"
+[ "$KIND" = swift ] && SENTINEL="${SENTINEL}-swift"
 [ -f "$SENTINEL" ] && exit 0
 touch "$SENTINEL"
 
@@ -44,6 +53,15 @@ AGY=0
 [ "${TASTE_DETECTOR_HOST:-}" = agy ] && AGY=1
 SKILL="taste-detector:agents-with-taste"
 [ "$AGY" = 1 ] && SKILL="$SKILL (load it by reading $ROOT/skills/agents-with-taste/SKILL.md)"
+
+# Swift: impeccable's detector reads web files, not Swift (on a .swift file it always answers []), and
+# the first-edit setup wires that same web detector, so neither runs here. No guide is written for
+# SwiftUI; apple-design carries the motion rules (its examples are web code), write-swift the code.
+if [ "$KIND" = swift ]; then
+  MSG="[taste-detector] Swift file edited ($(basename "$FILE")). Load $SKILL now and check this change against its guides before your next Swift edit: apple-design when the change animates, springs, transitions, or responds to a gesture (its examples are web code; carry its rules over to SwiftUI), and write-swift for the Swift code itself. impeccable's detector reads web files, not Swift, so this file was not scanned."
+  jq -n --arg msg "$MSG" '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":$msg}}'
+  exit 0
+fi
 
 IMPECCABLE=""
 if [ -n "${TASTE_DETECTOR_IMPECCABLE+set}" ]; then

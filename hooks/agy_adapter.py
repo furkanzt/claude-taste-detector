@@ -93,7 +93,8 @@ SESSION_DEDUP_SECONDS = 600
 TOOL_NAMES = {"write_file": "Write", "edit_file": "Edit"}
 FILE_ARG_KEYS = ("Path", "TargetFile", "AbsolutePath", "FilePath")
 IMPECCABLE_REL = Path("skills") / "impeccable" / "scripts" / "impeccable"
-# The UI files taste-nudge.sh reacts to; the detector check uses the same list.
+# The web UI files impeccable's detector reads: the detector check scans only these. taste-nudge.sh
+# reacts to the same list and to .swift, which gets its own nudge without a scan.
 UI_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".astro", ".css", ".scss", ".sass", ".less",
                ".html")
 

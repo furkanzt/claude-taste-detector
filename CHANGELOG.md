@@ -22,8 +22,20 @@
   equivalent: its `hook` subcommand's input is undocumented.
 - **Antigravity: `.agy-quiet` marker.** A `.agy-quiet` file in the conversation's folder or above
   it makes the adapter inject, queue and deliver nothing there (measurement directories).
-- `tests/test_agy_adapter.py`: 39 stdlib tests for the Antigravity side, run with a temporary
+- **A nudge on the first Swift edit.** `.swift` files were outside the nudge's file list, so a
+  Swift project such as a SwiftUI app got the session-start pointer but never a nudge. The first
+  `.swift` edit of a session now gets its own nudge, with its own once-per-session marker
+  (`/tmp/claude-taste-nudge-<session>-swift`), so in a project with both kinds a Swift edit does
+  not use up the web nudge, or the reverse. It names `apple-design` for SwiftUI/AppKit motion and
+  `write-swift` for the code. It runs no detector and never starts the first-edit setup:
+  impeccable's detector reads web files, not Swift (on a `.swift` file it answers `[]`), and the
+  setup wires that same web detector. The gate applies as before. Antigravity gets the same
+  nudge; its per-edit detector step still scans web files only.
+- `tests/test_agy_adapter.py`: 41 stdlib tests for the Antigravity side, run with a temporary
   `HOME` and a fake impeccable; every guarded branch was red-proofed by mutation.
+- `tests/hooks.test.sh`: 8 Swift pipe tests (30 in all), with a `refute` helper for "must not say"
+  checks. Each new guard (the `.swift` case, the separate marker, the Swift branch, the gate) was
+  red-proofed by mutation.
 
 ### Changed
 - `session-pointer.sh` and `taste-nudge.sh` read `TASTE_DETECTOR_HOST=agy` (set only by the
@@ -31,9 +43,15 @@
   Claude-only setup, which would wire impeccable's Claude Code hooks into `.claude/`.
   `taste-nudge.sh` also takes the impeccable the adapter resolved (`TASTE_DETECTOR_IMPECCABLE`),
   because Antigravity's global copy lives under `~/.gemini/config/skills`. With neither variable
-  set, Claude Code's output is byte-identical to 1.1.1.
+  set, Claude Code's output for web UI files is byte-identical to 1.1.1 (`.swift` files now get
+  the Swift nudge, under Added).
 - `agents-with-taste` and its `reference/first-ui-edit.md` say the impeccable setup flow is Claude
   Code only.
+- `agents-with-taste`'s routing table has a row for SwiftUI or AppKit motion: `apple-design` for
+  the motion rules (its examples are web code, carried over to SwiftUI), plus `write-swift`. No
+  vendored guide is written for SwiftUI motion. The reduced-motion check names
+  `accessibilityReduceMotion` for SwiftUI and `accessibilityDisplayShouldReduceMotion` for AppKit
+  beside `prefers-reduced-motion`.
 
 ## 1.1.1 — 2026-10-16
 

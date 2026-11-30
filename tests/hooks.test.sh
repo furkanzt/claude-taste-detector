@@ -15,6 +15,10 @@ check() {  # check <name> <haystack> <needle|"<empty>">
   elif [[ "$2" == *"$3"* ]]; then PASS=$((PASS+1)); echo "ok   $1"
   else FAIL=$((FAIL+1)); echo "FAIL $1 - expected '$3' in: ${2:0:200}"; fi
 }
+refute() {  # refute <name> <haystack> <needle>: passes when the needle is absent
+  if [[ "$2" == *"$3"* ]]; then FAIL=$((FAIL+1)); echo "FAIL $1 - did not expect '$3' in: ${2:0:200}"
+  else PASS=$((PASS+1)); echo "ok   $1"; fi
+}
 pointer() { echo '{}' | CLAUDE_PROJECT_DIR="$1" "$ROOT/hooks/session-pointer.sh"; }
 nudge() {  # nudge <project> <file> <session>
   echo "{\"session_id\":\"tdtest-$3\",\"tool_input\":{\"file_path\":\"$2\"}}" \
@@ -43,6 +47,19 @@ check "nudge: declined project stays silent" "$(nudge "$TMP/ui-declined" "$TMP/u
 mkdir -p "$TMP/consented/app/.." "$TMP/consented/.agents-with-taste"; echo '{"status":"consented"}' > "$TMP/consented/.agents-with-taste/state.local.json"
 echo 'export default 1' > "$TMP/consented/app/page.tsx"
 check "nudge: consented-but-unwired skips the question" "$(nudge "$TMP/consented" "$TMP/consented/app/page.tsx" d)" "UI file edited"
+
+# Swift: its own nudge and marker, no detector, no setup question (fresh = unwired + undecided).
+mkdir -p "$TMP/mac/Sources" && echo 'struct A {}' > "$TMP/mac/Sources/A.swift" && echo 'export default 1' > "$TMP/mac/page.tsx"
+OUT="$(nudge "$TMP/mac" "$TMP/mac/Sources/A.swift" g)"
+check "nudge: a Swift edit names write-swift" "$OUT" "write-swift for the Swift code itself"
+check "nudge: a Swift edit names apple-design for motion" "$OUT" "apple-design when the change animates"
+refute "nudge: a Swift edit never starts the first-edit setup" "$OUT" "wire-impeccable"
+refute "nudge: a Swift edit claims no scan result" "$OUT" "came back clean"
+check "nudge: the Swift nudge fires once per session" "$(nudge "$TMP/mac" "$TMP/mac/Sources/A.swift" g)" "<empty>"
+check "nudge: a Swift edit leaves the web nudge for the same session" "$(nudge "$TMP/mac" "$TMP/mac/page.tsx" g)" "First UI edit in this project"
+check "nudge: after a web edit the Swift nudge still fires" "$(nudge "$TMP/mac" "$TMP/mac/page.tsx" i >/dev/null; nudge "$TMP/mac" "$TMP/mac/Sources/A.swift" i)" "Swift file edited (A.swift)"
+mkdir -p "$TMP/mac-declined" && echo 'struct A {}' > "$TMP/mac-declined/A.swift" && decline "$TMP/mac-declined"
+check "nudge: a declined project gets no Swift nudge" "$(nudge "$TMP/mac-declined" "$TMP/mac-declined/A.swift" j)" "<empty>"
 
 # --- wire-impeccable.sh
 if [ -x "$IMP" ]; then

@@ -324,6 +324,16 @@ class NudgeTest(AdapterCase):
         self.nudge(repo, repo / "lib.ts")
         self.assertEqual(self.deliver(repo), {})
 
+    def test_a_swift_edit_queues_the_swift_nudge_without_a_scan(self):
+        fake = self.install_impeccable()
+        repo = self.project(files={"Sources/App.swift": "// bounce gradient\n"})
+        self.nudge(repo, repo / "Sources" / "App.swift")
+        text = self.injected(self.deliver(repo))
+        self.assertIn("Swift file edited (App.swift)", text)
+        self.assertIn("write-swift", text)
+        self.assertIn(f"by reading {ROOT}/skills/agents-with-taste/SKILL.md", text)
+        self.assertEqual(self.calls(fake), [], "impeccable's detector reads no Swift")
+
     def test_a_declined_project_gets_nothing(self):
         repo, page = self.ui_repo()
         self.decline(repo)
@@ -437,6 +447,13 @@ class ImpeccableCheckTest(AdapterCase):
         repo = self.project(files={"lib.ts": "gradient\n"})
         self.check(repo, repo / "lib.ts")
         self.assertEqual(self.calls(fake), [])
+
+    def test_a_swift_file_is_not_scanned(self):
+        fake = self.install_impeccable()
+        repo = self.project(files={"App.swift": "// gradient\n"})
+        self.check(repo, repo / "App.swift")
+        self.assertEqual(self.calls(fake), [])
+        self.assertEqual(self.deliver(repo), {})
 
     def test_a_declined_project_is_not_scanned(self):
         fake = self.install_impeccable()
