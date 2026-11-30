@@ -15,7 +15,7 @@ Emil Kowalski's motion and feel rules, shipped as ten guides beside this skill. 
    - User says "no taste here" → write `{"status": "declined", "decidedAt": "<today>"}` and add `/.agents-with-taste/` to `.gitignore`.
    - User says "turn taste on here" → write `{"status": "consented", "decidedAt": "<today>"}`.
 
-2. **Pick and read the guides.** When the request leaves open *which* moments should move — make a screen or moment juicier, nicer, or more polished — load `impeccable` first if it hasn't run this session: it decides where and why motion goes, and you pick guides for each moment it chooses. When the user already named the exact moment, go straight to the table. Each guide lives at `<this skill's base directory>/../<guide>/SKILL.md`. Most tasks need one or two.
+2. **Pick and read the guides.** When the request leaves open *which* moments should move — make a screen or moment juicier, nicer, or more polished — load `impeccable` first if it hasn't run this session: it decides where and why motion goes, and you pick guides for each moment it chooses. If impeccable isn't installed (the session-start line says so, or there is no impeccable skill to load), offer the install once as that line asks, and meanwhile pick the moments yourself with `find-animation-opportunities`. When the user already named the exact moment, go straight to the table. Each guide lives at `<this skill's base directory>/../<guide>/SKILL.md`. Most tasks need one or two.
 
    | The task is about… | Read |
    |---|---|
@@ -41,7 +41,7 @@ Emil Kowalski's motion and feel rules, shipped as ten guides beside this skill. 
 
 impeccable owns layout, colour, type, UX, and accessibility, and picks which moments earn motion (step 2 loads it for open-ended requests). Run step 3 on each moment it picks. One review per concern: impeccable critiques the design, the guides settle the motion.
 
-To wire impeccable's own per-project auto-check in Claude Code, follow [reference/first-ui-edit.md](reference/first-ui-edit.md). In Antigravity, skip it: that setup writes Claude Code's hooks into `.claude/`, and the plugin runs impeccable's detector after each UI edit there itself.
+Current impeccable installs register its auto-check for every project, so there is nothing to wire. For an install that didn't, the first-edit nudge sends you to [reference/first-ui-edit.md](reference/first-ui-edit.md) to wire it for the project, in Claude Code only. In Antigravity, skip it: that setup writes Claude Code's hooks into `.claude/`, and the plugin runs impeccable's detector after each UI edit there itself.
 
 ## Games
 

@@ -23,16 +23,26 @@ skill's SKILL.md; there is no Skill tool). Under it, taste-nudge.sh never takes 
 setup branch (wiring impeccable's Claude Code hooks into .claude/): in agy that would wire the
 wrong tool and write Claude files into the project. The adapter also resolves impeccable itself
 (project .claude/skills copy, agy's global ~/.gemini/config/skills copy, Claude Code's global
-~/.claude/skills copy, then PATH) and passes it as TASTE_DETECTOR_IMPECCABLE, empty when none.
+~/.claude/skills copy, the Codex copy in ~/.agents/skills, then PATH) and passes it as
+TASTE_DETECTOR_IMPECCABLE, empty when none. Any copy can scan; the session-start reminder
+(impeccable is missing) looks only for agy's own copy, which session-pointer.sh checks itself.
 
-impeccable's auto-check stand-in (--impeccable-check): impeccable's own per-project auto-check
-does not run in agy (its installer writes Gemini-CLI hooks into ~/.gemini/settings.json, which agy
-never reads). So after every write_file or edit_file of a UI file the adapter runs impeccable's
+User-only lines: a script's top-level "systemMessage" (the reminder that impeccable or jq is
+missing) is a line for the user, not the model. At SessionStart the adapter answers it as an
+injectStep whose systemMessage is empty and whose metadata.user_markdown holds the line, which agy
+shows to the user without sending it to the model; the model gets the script's additionalContext
+as the next step.
+
+impeccable's auto-check stand-in (--impeccable-check): older impeccable installs register no hook
+agy reads (they write Gemini-CLI hooks into ~/.gemini/settings.json, which agy never reads). So
+after every write_file or edit_file of a UI file the adapter runs impeccable's
 documented detector itself, `impeccable detect --json <file>` from the project root (so the
 project's .impeccable config and ignores apply), with DETECT_TIMEOUT_SECONDS (impeccable's own
 PostToolUse hook budget). Findings are queued for the model with impeccable's triage ask; a clean
 scan, a failed scan (exit 1 or bad JSON), a timeout, a declined project, a non-UI file or no
-impeccable installed all queue nothing. impeccable's `hook` subcommand is not used: its input
+impeccable installed all queue nothing. impeccable 4.12+ registers its own agy hooks in
+~/.gemini/config/hooks.json when it finds Antigravity; then its PostToolUse hook checks each edit
+and the stand-in steps aside, so findings are never reported twice. impeccable's `hook` subcommand is not used: its input
 format is undocumented (`impeccable hook --help` prints nothing), and `detect` is its stable CLI.
 
 Quiet marker: a file named .agy-quiet in the payload cwd or any folder above it marks a
@@ -199,11 +209,12 @@ def project_dir(cwd: str) -> str:
 
 def find_impeccable(project: str) -> str | None:
     """impeccable's CLI: the project's own .claude/skills copy, agy's global copy, Claude Code's
-    global copy, then PATH. None when it is not installed."""
+    global copy, the Codex copy (~/.agents/skills), then PATH. None when it is not installed."""
     home = Path.home()
     for candidate in (Path(project) / ".claude" / IMPECCABLE_REL,
                       home / ".gemini" / "config" / IMPECCABLE_REL,
-                      home / ".claude" / IMPECCABLE_REL):
+                      home / ".claude" / IMPECCABLE_REL,
+                      home / ".agents" / IMPECCABLE_REL):
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)
     return shutil.which("impeccable")
@@ -250,29 +261,32 @@ def to_claude_payload(payload: dict) -> dict | None:
     return claude
 
 
-def extract_context(stdout: str) -> str | None:
-    """The additionalContext a Claude hook printed, or None when it stayed silent."""
+def extract_output(stdout: str) -> tuple[str | None, str | None]:
+    """(additionalContext for the model, systemMessage for the user) a Claude hook printed; each
+    is None when absent, both when the hook stayed silent."""
     text = (stdout or "").strip()
     if not text:
-        return None
+        return None, None
     try:
         data = json.loads(text)
     except ValueError:
-        return None
+        return None, None
     if not isinstance(data, dict):
-        return None
+        return None, None
     specific = data.get("hookSpecificOutput")
     context = specific.get("additionalContext") if isinstance(specific, dict) else None
     if context is None:
         context = data.get("additionalContext")
-    return context if isinstance(context, str) and context else None
+    user = data.get("systemMessage")
+    return (context if isinstance(context, str) and context else None,
+            user if isinstance(user, str) and user else None)
 
 
-def run_hook(name: str, claude: dict, project: str) -> str | None:
-    """Run one hook script with the Claude payload on stdin and return its context."""
+def run_hook(name: str, claude: dict, project: str) -> tuple[str | None, str | None]:
+    """Run one hook script with the Claude payload on stdin; return (model context, user line)."""
     result = run_bounded(["bash", str(HOOKS_DIR / name)], json.dumps(claude), hook_env(project),
                          project, HOOK_TIMEOUT_SECONDS)
-    return extract_context(result[1]) if result else None
+    return extract_output(result[1]) if result else (None, None)
 
 
 def declined(project: str) -> bool:
@@ -285,6 +299,16 @@ def declined(project: str) -> bool:
         return False
 
 
+def impeccable_hooks_registered() -> bool:
+    """True when impeccable's installer registered its own agy hooks in ~/.gemini/config/hooks.json
+    (impeccable 4.12+ does when it finds Antigravity): its PostToolUse hook then checks each edit."""
+    try:
+        text = (Path.home() / ".gemini" / "config" / "hooks.json").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "skills/impeccable/scripts/impeccable" in text
+
+
 def impeccable_check(payload: dict) -> str | None:
     """Run impeccable's detector on the UI file just written or edited and return the message
     for the model, or None when there is nothing to say."""
@@ -294,7 +318,7 @@ def impeccable_check(payload: dict) -> str | None:
     if not path or not path.lower().endswith(UI_SUFFIXES) or not os.path.isfile(path):
         return None
     project = project_dir(payload["cwd"])
-    if declined(project):
+    if declined(project) or impeccable_hooks_registered():
         return None
     cli = find_impeccable(project)
     if not cli:
@@ -398,14 +422,18 @@ def dispatch(argv: list[str], raw: str) -> dict:
     claude = to_claude_payload(payload)
     if claude is None:
         return {}
-    context = run_hook(target, claude, project_dir(cwd))
-    if not context:
+    context, user = run_hook(target, claude, project_dir(cwd))
+    if not context and not (user and event == "SessionStart"):
         return {}
 
     if event == "SessionStart":
         if stamp and not claim_session(stamp):
             return {}
-        return {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
+        steps = [{"systemMessage": {"systemMessage": "", "metadata": {"user_markdown": user}}}] \
+            if user else []
+        if context:
+            steps.append({"systemMessage": {"systemMessage": context}})
+        return {"injectSteps": steps}
     if event == "PostToolUse":
         enqueue(path, context)
     return {}

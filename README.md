@@ -9,7 +9,8 @@ plugin's guides decide *how* it moves.
 
 ```
 session start ── hooks/session-pointer.sh ── one pointer line in UI/game repos and empty folders
-                                              ("motion/feel/juice → load agents-with-taste")
+                                              ("motion/feel/juice → load agents-with-taste"),
+                                              plus a reminder while impeccable is missing
       │
       ▼
 agents-with-taste  (the only taste skill on Claude's menu)
@@ -18,8 +19,9 @@ agents-with-taste  (the only taste skill on Claude's menu)
 animate · emil-design-eng · apple-design · mobile-native · animation-vocabulary · …
       ▲
 first UI edit ── hooks/taste-nudge.sh ── runs impeccable's detector on the file, names the guide
-                                         that fits; in an unwired project, starts the one-question
-                                         setup (reference/first-ui-edit.md)
+                                         that fits; where impeccable is installed but its auto-check
+                                         isn't wired, starts the one-question setup
+                                         (reference/first-ui-edit.md)
 first Swift edit ── hooks/taste-nudge.sh ── names apple-design (motion) and write-swift; no scan,
                                             no setup question
 ```
@@ -41,17 +43,26 @@ impeccable's on the menu.
 
   Every guide stays typeable as `/taste-detector:<guide>`.
 - **`hooks/session-pointer.sh`** (SessionStart) — the pointer line above. Silent in backend-only
-  repos and wherever the gate says `declined`.
+  repos and wherever the gate says `declined`. While impeccable's skill is missing for this tool
+  (Claude Code: the project's or `~/.claude/skills` copy, or impeccable's Claude Code plugin; a
+  Codex copy doesn't count), the same places also get a reminder, every new session until it is
+  installed (not again after a compact): a line shown straight to the user, and an instruction for
+  the agent to offer the install once per session (`cd ~ && npx impeccable install --user -y`).
+  Without `jq` it says that instead.
 - **`hooks/taste-nudge.sh`** (PostToolUse on Edit/Write, once per session) — runs impeccable's
-  detector on the first UI file edited (project-local copy → this machine's global install → PATH)
-  and names the guide that fits the finding. The first `.swift` edit gets its own nudge, with its
+  detector on the first UI file edited (project-local copy → Claude Code's global copy →
+  impeccable's Claude Code plugin → the Codex copy in `~/.agents/skills` → PATH) and names the guide
+  that fits the finding. The first `.swift` edit gets its own nudge, with its
   own once-per-session marker: it names `apple-design` for SwiftUI/AppKit motion and `write-swift`
   for the code, and runs no scan and no setup question, because impeccable's detector reads web
   files, not Swift.
 - **`hooks/wire-impeccable.sh`** — wires impeccable's own per-project auto-check by symlinking the
   global install and registering the exact hook commands impeccable's installer writes. No
   download, no 14 MB copy in the repo, idempotent. Run by Claude after the user says yes in the
-  first-edit flow, or by hand: `hooks/wire-impeccable.sh <project-dir>`. Claude Code only.
+  first-edit flow, or by hand: `hooks/wire-impeccable.sh <project-dir>`. Claude Code only. When
+  impeccable's hooks already run for every project (registered in `~/.claude/settings.json` by
+  current `npx impeccable install --user`, or by impeccable's Claude Code plugin), it wires nothing,
+  since a second registration would run impeccable twice, and only re-checks the files it was given.
 - **`.antigravity-plugin/plugin.json`, `hooks.json` (repo root), `hooks/agy_adapter.py`** — the
   same plugin for Google Antigravity; see [In Antigravity](#in-antigravity-agy).
 
@@ -61,20 +72,81 @@ Taste is **on by default**. `.agents-with-taste/state.local.json` (gitignored, m
 matters when it says `"declined"` — then both hooks go silent in that repo. Say "no taste here" to
 write it, "turn taste on here" to reverse it.
 
-In a project where impeccable's auto-check isn't wired and no answer is recorded yet, the first UI
-edit triggers a single question. Yes → wire impeccable, then re-check *that same change* and apply
-the guides to it. No → `declined`, never asked again there.
+In a project where impeccable is installed for Claude Code but its auto-check isn't wired (neither in
+the project, nor in `~/.claude/settings.json`, nor by impeccable's Claude Code plugin) and no answer
+is recorded yet, the first UI edit
+triggers a single question. Yes → wire impeccable, then re-check *that same change* and apply the
+guides to it. No → `declined`, never asked again there. A current impeccable install registers its
+hooks for every project, so with one the question doesn't come up. While impeccable is missing, the
+question is skipped too: the session-start reminder offers the install instead.
 
 ## Install
+
+taste-detector needs two things on your machine: **this plugin** and **impeccable**. Emil
+Kowalski's guides are already inside the plugin; there is nothing else to download. The hooks need
+`bash` and `jq` (Antigravity also needs `python3`); without `jq`, the session start says so.
+
+Without impeccable the plugin still applies Emil's motion rules, but design checks are off, and
+every session in a UI project starts with a reminder until impeccable is installed.
+
+### 1. Install impeccable (once per machine)
+
+impeccable needs **Node.js 18.19 or newer** (it runs through `npx`). Check with `node --version`;
+if that fails or shows an older version, install Node.js from https://nodejs.org first. Run the
+install from your home folder:
+
+```
+cd ~
+npx impeccable install --user
+```
+
+It takes 2-3 minutes. From the home folder, because with Gemini CLI or Antigravity on the machine
+the installer also writes a `.gemini/settings.json` into the folder you run it from. It installs impeccable for every AI coding tool it finds on your machine
+(Claude Code, Codex, Antigravity) and, in Claude Code and Codex, registers impeccable's own checks
+for every project (in Antigravity this plugin runs impeccable's detector itself). If you
+add a tool later, run it again. You can also skip this step and let the agent do it: when
+impeccable is missing, it offers to run the same command for you (with `-y`, so it never waits for
+an answer). Already use impeccable as a Claude Code plugin (`/plugin marketplace add
+pbakaus/impeccable`)? That counts too; there is nothing else to install. This plugin never forks,
+vendors, or patches impeccable.
+
+### 2. Install taste-detector in your tool
+
+**Claude Code**
 
 ```
 /plugin marketplace add furkanzt/claude-taste-detector
 /plugin install taste-detector@taste-detector
 ```
 
-impeccable itself is installed once per machine, separately (`npx impeccable install --user`).
-This plugin never forks, vendors, or patches it; it only registers impeccable's own hook command
-in a project, on consent.
+**Antigravity (`agy`)**
+
+```
+git clone https://github.com/furkanzt/claude-taste-detector
+agy plugin install ./claude-taste-detector
+```
+
+Use `agy plugin install`, not `agy plugin import`: `import` copies the Claude Code version of the
+plugin and converts its Claude Code hooks, which skips the Antigravity adapter (seen with 1.1.1).
+
+**Codex:** coming in 1.3.0.
+
+### 3. Check that it works
+
+1. Open a project that has UI code (for example a `.tsx`, `.css` or `.swift` file).
+2. Start a new session and ask: *"Make the save button's press feel better."*
+3. The agent should say it is loading `agents-with-taste` and name the guide it reads (for a
+   button press: `animate` and its recipes).
+4. If impeccable is missing, you see the reminder line at the start of the session instead of
+   silence.
+
+Optional, Claude Code only: to prove impeccable's own auto-check runs, follow "Prove the wiring
+fires" in `skills/agents-with-taste/reference/first-ui-edit.md`.
+
+### Turning it off in one project
+
+Say *"no taste here"*. Both hooks go silent in that project; say *"turn taste on here"* to
+reverse it.
 
 ## In Antigravity (`agy`)
 
@@ -100,19 +172,26 @@ What runs:
   `/taste-detector:agents-with-taste`), not with a Skill tool. Antigravity fires `SessionStart` in
   every helper conversation too, so the pointer is injected at most once per folder every 10
   minutes.
+- **The impeccable reminder**, as in Claude Code, while Antigravity's own copy
+  (`~/.gemini/config/skills/impeccable`) is missing: the line for the user arrives as a user-only
+  step (`metadata.user_markdown`, which Antigravity shows without sending it to the model), and the
+  install offer as a model step, asked in plain chat.
 - **The first-UI-edit nudge**, finding-aware as in Claude Code, once per conversation, and the
   Swift nudge on the first `.swift` edit. They arrive one step late: Antigravity's `PostToolUse`
   cannot add a message for the model, so the text is queued per conversation and a
   `PreInvocation` hook injects it just before the model's next step.
-- **impeccable's detector after every UI edit.** impeccable's own auto-check does not run in
-  Antigravity (its installer writes Gemini CLI hooks into `~/.gemini/settings.json`, which
-  Antigravity never reads). So after each `write_file` or `edit_file` of a web UI file (not
+- **impeccable's detector after every UI edit**, for impeccable installs whose own auto-check does
+  not run in Antigravity. Older installs write Gemini CLI hooks into `~/.gemini/settings.json`,
+  which Antigravity never reads. impeccable 4.12 and newer, when it finds Antigravity, registers its
+  own hooks in `~/.gemini/config/hooks.json`; then this step stands aside, so nothing is reported
+  twice. Otherwise, after each `write_file` or `edit_file` of a web UI file (not
   `.swift`, which the detector cannot read) the adapter runs `impeccable detect --json <file>`
   from the project root, with a 5-second limit, and queues any findings for the model with
   impeccable's triage ask (fix, suppress with a reason, or leave, and say which). A clean scan
   says nothing. impeccable is looked up in the project's
   `.claude/skills/impeccable`, then `~/.gemini/config/skills/impeccable`, then
-  `~/.claude/skills/impeccable`, then `PATH`; without it, this step is skipped silently.
+  `~/.claude/skills/impeccable`, then `~/.agents/skills/impeccable`, then `PATH`; without it, this
+  step is skipped silently.
 
 What does not run, and why:
 
@@ -135,7 +214,7 @@ State: the queue and the per-folder stamps go to `$PLUGIN_DATA`, else
 `~/.gemini/config/taste-detector-state`; the nudge's once-per-session marker is the same
 `/tmp/claude-taste-nudge-<conversation id>` file Claude Code uses (`…-swift` for the Swift nudge). Every inner step has a limit
 below the timeouts in the root `hooks.json`, so a slow step answers neutrally instead of being
-killed, and the adapter never blocks. `agy plugin validate .` (agy 1.5.14) passes with three
+killed, and the adapter never blocks. `agy plugin validate .` (agy 1.5.18) passes with three
 warnings. One says `hooks/hooks.json` is never loaded, which is right: that file is Claude Code's.
 The other two are about size: Antigravity loads only the first 24,000 bytes of a skill body, and
 `emil-design-eng` and `write-swift` are longer. The router reads guides as files, so this matters when one of them
@@ -159,7 +238,8 @@ deliberate, reviewed pull. The GitHub archive for a pinned commit extracts to `s
 **Releasing.** Bump `version` in `.claude-plugin/plugin.json`, add a `CHANGELOG.md` entry, commit,
 push. Everyone with the marketplace added picks it up on their next Claude Code startup.
 
-**Tests.** `tests/hooks.test.sh` pipe-tests all three hook scripts against throwaway fixtures.
+**Tests.** `tests/hooks.test.sh` pipe-tests all three hook scripts against throwaway fixtures and
+fake home folders with a fake impeccable, so it never depends on, or touches, this machine's install.
 `python3 tests/test_agy_adapter.py` (stdlib only) tests the Antigravity side: the manifests, the
 root `hooks.json`, the adapter, the queue and the detector step, with a temporary `HOME` and a fake
 impeccable, never agy, a model, `~/.claude` or `~/.gemini`.
@@ -170,6 +250,8 @@ the negative controls. `repo` loads this working tree in place of the installed 
 can be proven before it ships. Heavy prompts cost roughly $2–5 each on Opus; `EVAL_ONLY="P2|P5"`
 re-runs just the ones you touched. Headless sessions have no question tool, so the first-edit
 *question* can only be checked live; P9 answers "yes" inside its prompt to test the wiring path.
+P9 needs a machine whose impeccable hooks are not global: with a current impeccable install the
+setup is skipped by design, and P9 scores the wiring as missing.
 
 ## Relationship to `claude-agenting`
 

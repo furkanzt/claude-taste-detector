@@ -1,8 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-11-29
+
+taste-detector needs impeccable, and until now only one narrow Claude Code path ever said so (the
+first-edit setup, and only after the user said yes to it); Antigravity never did. This release
+reminds until impeccable is installed, offers to install it, and documents the whole install.
+Antigravity support, built since 1.1.1, ships in it too.
 
 ### Added
+- **A reminder while impeccable is missing.** At every session start in a UI repo or an empty
+  folder, until impeccable's skill is installed for the tool in use, the user sees one line
+  (`taste-detector: impeccable isn't installed, so design checks are off. Install it with npx
+  impeccable install --user (needs Node.js), or ask Claude to install it.`), and the model is told
+  to offer the install once per session (Yes / Not now) and run
+  `cd ~ && npx impeccable install --user -y` on yes, with a timeout of at least 5 minutes: the
+  installer takes 2-3 minutes, without `-y` it stops at a prompt, and with Gemini CLI or
+  Antigravity on the machine it writes a `.gemini/settings.json` into the folder it runs from. Only
+  the tool's own copy counts (Claude Code: the project's or `~/.claude/skills`, or impeccable's
+  Claude Code plugin; Antigravity: `~/.gemini/config/skills`), so a Codex copy does not silence
+  Claude Code. The reminder is not repeated after a compact, and Codex, which runs these Claude
+  hooks until taste-detector ships Codex files, gets the pointer without it. A Swift-only repo is told "taste-detector needs it" rather
+  than "design checks are off", since the detector never scans Swift. Declined and backend-only
+  repos stay silent. Emil's rules keep working meanwhile.
+- **Antigravity shows the line to the user** as a user-only step (`metadata.user_markdown`); the
+  offer goes to the model, asked in plain chat.
+- **Without `jq`** the pointer prints a fixed answer saying so, instead of nothing. The gate is read
+  with `grep`, so a declined repo stays silent without `jq` too.
+- **README: a full install section** for each tool: impeccable (with the Node.js check, run once
+  per machine, covering every tool the installer finds), the plugin in Claude Code and
+  Antigravity, a check that it works, and how to turn it off. Codex is marked "coming in 1.3.0".
+- `docs/plans/2026-11-29-reminder-and-codex.md`: the decisions behind 1.2.0 and the planned 1.3.0
+  Codex port, with the Codex facts that port needs.
 - **Google Antigravity (`agy`) support from the same repo.** `.antigravity-plugin/plugin.json` and a
   root `hooks.json` make the repo an Antigravity plugin too; Claude Code still reads
   `.claude-plugin/` and `hooks/hooks.json`, unchanged. `hooks/agy_adapter.py` runs the existing
@@ -31,22 +59,40 @@
   impeccable's detector reads web files, not Swift (on a `.swift` file it answers `[]`), and the
   setup wires that same web detector. The gate applies as before. Antigravity gets the same
   nudge; its per-edit detector step still scans web files only.
-- `tests/test_agy_adapter.py`: 41 stdlib tests for the Antigravity side, run with a temporary
+- `tests/test_agy_adapter.py`: 46 stdlib tests for the Antigravity side, run with a temporary
   `HOME` and a fake impeccable; every guarded branch was red-proofed by mutation.
-- `tests/hooks.test.sh`: 8 Swift pipe tests (30 in all), with a `refute` helper for "must not say"
-  checks. Each new guard (the `.swift` case, the separate marker, the Swift branch, the gate) was
-  red-proofed by mutation.
+- `tests/hooks.test.sh`: 80 pipe checks, with a `refute` helper for "must not say" checks. It now
+  runs against fake home folders with a fake impeccable, so it no longer depends on this machine's
+  install (the wiring tests used to skip without one). Every new guard (the Swift branch and
+  marker, the reminder's per-tool lookup, wording, compact and Codex skips, the plugin lookup, the
+  jq fallback, the setup skips, the wiring no-op) was red-proofed by mutation.
 
 ### Changed
 - `session-pointer.sh` and `taste-nudge.sh` read `TASTE_DETECTOR_HOST=agy` (set only by the
   adapter): the pointer and nudge name the skill's `SKILL.md`, and the nudge never starts the
   Claude-only setup, which would wire impeccable's Claude Code hooks into `.claude/`.
   `taste-nudge.sh` also takes the impeccable the adapter resolved (`TASTE_DETECTOR_IMPECCABLE`),
-  because Antigravity's global copy lives under `~/.gemini/config/skills`. With neither variable
-  set, Claude Code's output for web UI files is byte-identical to 1.1.1 (`.swift` files now get
-  the Swift nudge, under Added).
+  because Antigravity's global copy lives under `~/.gemini/config/skills`.
 - `agents-with-taste` and its `reference/first-ui-edit.md` say the impeccable setup flow is Claude
   Code only.
+- **The one-question setup is skipped where it can't succeed or isn't needed:** while Claude
+  Code's copy of impeccable is missing (the reminder offers the install instead), and wherever
+  impeccable's hooks already run for every project: in `~/.claude/settings.json`, where its
+  current installer (4.12.0) registers them, or through impeccable's Claude Code plugin. The
+  per-project wiring registered them a second time, under a different command string, so Claude
+  Code would run both. `wire-impeccable.sh` now wires nothing in those cases and only re-checks the
+  files it was given. With a current install, a new user gets the install offer and no setup
+  question.
+- **The nudge's scan also finds impeccable's Claude Code plugin and the Codex copy**
+  (`~/.agents/skills/impeccable`), after the project's and Claude Code's copies; the Antigravity
+  detector step finds the Codex copy too.
+- **Antigravity: the per-edit detector step stands aside** when impeccable registered its own
+  Antigravity hooks in `~/.gemini/config/hooks.json` (impeccable 4.12 does when it finds
+  Antigravity), so findings are not reported twice. Older installs keep the step.
+- `agents-with-taste` no longer dead-ends when impeccable is missing: it offers the install once
+  and picks the moments with `find-animation-opportunities` meanwhile.
+- The routing eval's P9 (the wiring path) now needs a machine whose impeccable hooks are not
+  global; with a current install it scores the wiring as missing, by design.
 - `agents-with-taste`'s routing table has a row for SwiftUI or AppKit motion: `apple-design` for
   the motion rules (its examples are web code, carried over to SwiftUI), plus `write-swift`. No
   vendored guide is written for SwiftUI motion. The reduced-motion check names

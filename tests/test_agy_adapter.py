@@ -96,6 +96,7 @@ class AdapterCase(unittest.TestCase):
         base = where or self.home / ".gemini" / "config" / "skills" / "impeccable"
         script = base / "scripts" / "impeccable"
         script.parent.mkdir(parents=True, exist_ok=True)
+        (base / "SKILL.md").write_text("---\nname: impeccable\n---\n")
         script.write_text(FAKE_IMPECCABLE)
         script.chmod(0o755)
         return script
@@ -139,6 +140,12 @@ class AdapterCase(unittest.TestCase):
     def injected(answer):
         return " ".join(step["systemMessage"]["systemMessage"]
                         for step in answer.get("injectSteps", []))
+
+    @staticmethod
+    def user_lines(answer):
+        return [step["systemMessage"]["metadata"]["user_markdown"]
+                for step in answer.get("injectSteps", [])
+                if step.get("systemMessage", {}).get("metadata", {}).get("user_markdown")]
 
     def pointer(self, cwd, conv=None):
         return self.run_adapter(self.payload("SessionStart", cwd, conv), "session-pointer.sh")
@@ -249,6 +256,33 @@ class SessionStartTest(AdapterCase):
         self.pointer(repo)
         self.assertFalse(old.exists())
 
+    def test_without_impeccable_the_user_sees_a_line_and_the_model_gets_the_offer(self):
+        repo = self.project(files={"app/page.tsx": "1\n"})
+        answer = self.pointer(repo)
+        self.assertEqual(self.user_lines(answer), [
+            "taste-detector: impeccable isn't installed, so design checks are off. Install it with "
+            "npx impeccable install --user (needs Node.js), or ask the agent to install it."])
+        steps = answer["injectSteps"]
+        self.assertEqual(steps[0]["systemMessage"]["systemMessage"], "", "the user line is user-only")
+        text = self.injected(answer)
+        self.assertIn("Ask the user once this session, in plain chat", text)
+        self.assertIn("npx impeccable install --user -y", text)
+        self.assertIn("This repo has UI code", text)
+        self.assertNotIn("question tool", text)
+
+    def test_antigravitys_own_copy_silences_the_reminder(self):
+        self.install_impeccable()
+        repo = self.project(files={"app/page.tsx": "1\n"})
+        answer = self.pointer(repo)
+        self.assertEqual(self.user_lines(answer), [])
+        self.assertNotIn("is not installed", self.injected(answer))
+        self.assertIn("This repo has UI code", self.injected(answer))
+
+    def test_claude_codes_copy_does_not_count_for_antigravity(self):
+        self.install_impeccable(self.home / ".claude" / "skills" / "impeccable")
+        repo = self.project(files={"app/page.tsx": "1\n"})
+        self.assertEqual(len(self.user_lines(self.pointer(repo))), 1)
+
     def test_a_quiet_marker_in_the_folder_or_above_silences_the_pointer(self):
         repo = self.project(files={"app/page.tsx": "1\n"})
         (repo / ".agy-quiet").write_text("")
@@ -353,10 +387,11 @@ class NudgeTest(AdapterCase):
         (repo / "eval" / ".agy-quiet").write_text("")
         self.assertEqual(self.deliver(repo / "eval"), {})
 
-    def test_impeccable_is_looked_up_project_then_agy_then_claude_then_path(self):
+    def test_impeccable_is_looked_up_project_agy_claude_codex_then_path(self):
         repo, css = self.ui_repo(".t { background: linear-gradient(); }\n", "app/site.css")
         on_path = self.install_impeccable(self.tmp / "pathpkg")
         installs = [lambda: on_path,
+                    lambda: self.install_impeccable(self.home / ".agents" / "skills" / "impeccable"),
                     lambda: self.install_impeccable(self.home / ".claude" / "skills" / "impeccable"),
                     lambda: self.install_impeccable(),
                     lambda: self.install_impeccable(repo / ".claude" / "skills" / "impeccable")]
@@ -441,6 +476,23 @@ class ImpeccableCheckTest(AdapterCase):
         repo, css = self.css_repo(".t { background: linear-gradient(); }\n")
         self.assertEqual(self.check(repo, css), {})
         self.assertEqual(self.deliver(repo), {})
+
+    def test_impeccables_own_agy_hooks_make_the_check_step_aside(self):
+        fake = self.install_impeccable()
+        hooks = self.home / ".gemini" / "config" / "hooks.json"
+        hooks.write_text(json.dumps({"impeccable": {"PostToolUse": [{"matcher": "write_file|edit_file",
+                         "hooks": [{"type": "command", "command": f"'{fake}' hook"}]}]}}))
+        repo, css = self.css_repo(".t { background: linear-gradient(); }\n")
+        self.assertEqual(self.check(repo, css), {})
+        self.assertEqual(self.calls(fake), [], "impeccable's own hook checks the edit")
+        self.assertEqual(self.deliver(repo), {})
+
+    def test_other_agy_hooks_do_not_count_as_impeccables(self):
+        fake = self.install_impeccable()
+        (self.home / ".gemini" / "config" / "hooks.json").write_text('{"bridge": {"Stop": []}}')
+        repo, css = self.css_repo(".t { background: linear-gradient(); }\n")
+        self.check(repo, css)
+        self.assertTrue(self.calls(fake))
 
     def test_a_non_ui_file_is_not_scanned(self):
         fake = self.install_impeccable()
