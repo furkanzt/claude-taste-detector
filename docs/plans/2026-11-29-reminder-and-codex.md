@@ -177,7 +177,10 @@ Codex's session log (`~/.codex/sessions/…/rollout-*.jsonl`):
 - `codex plugin marketplace add <local path>` and `codex plugin add taste-detector@taste-detector`
   worked as the source says, with this repo's `.claude-plugin/marketplace.json`. The plugin is
   copied whole (`.git` and `tests/` included) to
-  `~/.codex/plugins/cache/taste-detector/taste-detector/1.3.0`. The `owner/repo` form was not run.
+  `~/.codex/plugins/cache/taste-detector/taste-detector/1.3.0`. After the push, the `owner/repo`
+  form (`codex plugin marketplace add furkanzt/claude-taste-detector`) also worked: a git
+  marketplace, cloned under `~/.codex/.tmp/marketplaces/`, and a plugin copy identical to GitHub's
+  files.
 - Plugin hooks run in the CLI once trusted. `~/.codex/config.toml` then holds one
   `[hooks.state."taste-detector@taste-detector:hooks/codex-hooks.json:<event>:0:0"]` entry per hook,
   with `trusted_hash` and `trusted_content_hash`.
@@ -205,8 +208,10 @@ Codex's session log (`~/.codex/sessions/…/rollout-*.jsonl`):
   word, with the options "Yes (Recommended)" and "Not now".
 - A fake `HOME` does not reach Codex's hooks: hooks run from Codex's shell snapshot, which records
   the real home folder. Testing the reminder needs impeccable's Codex copy really absent.
-- Not checked live: the `owner/repo` install, the desktop app, what a `$` pick inserts, the install
-  offer under Codex's sandbox.
+- Not checked live: the desktop app, what a `$` pick inserts, the install offer under Codex's
+  sandbox.
+- After the push, `agy plugin install <fresh GitHub clone>` replaced the installed 1.1.1 copy
+  ("replaced existing installation"); the result matched the clone file for file.
 
 Review fixes before commit: the adapter puts its own folder on `sys.path` (with `PYTHONSAFEPATH=1`
 the sibling import failed before `main()`'s safety net) and writes no bytecode; test counts and two

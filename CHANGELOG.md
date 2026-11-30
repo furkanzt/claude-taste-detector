@@ -25,10 +25,10 @@ taste-detector now runs in Codex, with its own files; Claude Code and Antigravit
   offers the slash-only extras as `$taste-detector:<name>`.
 - README: a Codex install section and its limits. Only the `apply_patch` tool call is seen, and
   hooks need approval again after every plugin update.
-- Checked live in the Codex CLI 0.172 (local-checkout install): the pointer, the first-edit nudge
-  (also when `apply_patch` is called from Codex's code-mode tool), the reminder line shown to the
-  user after the first message, and the hide-files (the model sees only `agents-with-taste`). Not
-  yet checked: the `owner/repo` install and the desktop app.
+- Checked live in the Codex CLI 0.172: the install from GitHub and from a local checkout, the
+  pointer, the first-edit nudge (also when `apply_patch` is called from Codex's code-mode tool), the
+  reminder line shown to the user after the first message, and the hide-files (the model sees only
+  `agents-with-taste`). Not yet checked: the desktop app.
 - Tests: `tests/test_codex_adapter.py` (67, including one for `PYTHONSAFEPATH=1`, under which the
   adapter's sibling import used to fail), `tests/hooks.test.sh` (111 checks, 31 new: 25 for the
   Codex host, 6 that pin Claude Code's and Antigravity's wording); `tests/test_agy_adapter.py`

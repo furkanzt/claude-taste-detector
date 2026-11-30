@@ -134,6 +134,8 @@ agy plugin install ./claude-taste-detector
 
 Use `agy plugin install`, not `agy plugin import`: `import` copies the Claude Code version of the
 plugin and converts its Claude Code hooks, which skips the Antigravity adapter (seen with 1.1.1).
+To update, `git pull` in the clone and run the same `agy plugin install` again: it replaces the
+installed copy (checked with 1.1.1 → 1.3.0).
 
 **Codex**
 
@@ -142,9 +144,8 @@ codex plugin marketplace add furkanzt/claude-taste-detector
 codex plugin add taste-detector@taste-detector
 ```
 
-Both were run with Codex 0.172 from a local checkout (`codex plugin marketplace add <path>`); the
-`owner/repo` form above is read from Codex's source and not yet run. OpenAI's docs only describe
-the marketplace step (the desktop app has its own plugin screen). Then approve the plugin's hooks:
+Both were run with Codex 0.172, from GitHub as above and from a local checkout (`codex plugin
+marketplace add <path>`). OpenAI's docs only describe the marketplace step (the desktop app has its own plugin screen). Then approve the plugin's hooks:
 open `/hooks` in the CLI, or Settings > Hooks in the desktop app. Codex skips a plugin's hooks
 until you trust them, and asks again after every plugin update, because its approval covers every
 file in the plugin. Codex's hooks need `python3` (they run through `hooks/codex_adapter.py`).
